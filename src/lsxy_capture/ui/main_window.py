@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..ocr_engines import get_engine
 from . import theme
+from .auto_dialog import AutoDialog
 from .capture_dialog import CaptureDialog
 from .pages import (
     CountsPage,
@@ -67,6 +68,7 @@ class MainWindow(QMainWindow):
         self._task: ParseTask | None = None
         self._previews: list[PreviewDialog] = []
         self._phone_dialog: PhoneUploadDialog | None = None
+        self._auto_dialog: AutoDialog | None = None
         self._draft_path = app_data_dir() / "draft.json"
         self._dirty = False
 
@@ -117,7 +119,7 @@ class MainWindow(QMainWindow):
         title_box.setSpacing(0)
         title = QLabel(APP_NAME)
         title.setObjectName("AppTitle")
-        subtitle = QLabel(f"本地 OCR · 只读截图 · 生成「{MINIPROGRAM_NAME}」导入 JSON")
+        subtitle = QLabel(f"本地 OCR · 自动截图 · 生成「{MINIPROGRAM_NAME}」导入 JSON")
         subtitle.setObjectName("AppSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -125,6 +127,8 @@ class MainWindow(QMainWindow):
         top_layout.addLayout(title_box)
         top_layout.addStretch(1)
 
+        auto_button = QPushButton("自动采集")
+        auto_button.clicked.connect(self.show_auto)
         qr_button = QPushButton("小程序码")
         qr_button.setProperty("variant", "ghost")
         qr_button.clicked.connect(self.show_qr)
@@ -134,6 +138,7 @@ class MainWindow(QMainWindow):
         help_button = QPushButton("帮助")
         help_button.setProperty("variant", "ghost")
         help_button.clicked.connect(self.show_help)
+        top_layout.addWidget(auto_button)
         top_layout.addWidget(qr_button)
         top_layout.addWidget(settings_button)
         top_layout.addWidget(help_button)
@@ -225,6 +230,9 @@ class MainWindow(QMainWindow):
         file_menu.addAction(quit_action)
 
         capture_menu = menu.addMenu("采集")
+        auto_action = QAction("自动采集…", self)
+        auto_action.triggered.connect(self.show_auto)
+        capture_menu.addAction(auto_action)
         capture_action = QAction("截取游戏窗口…", self)
         capture_action.triggered.connect(self.open_capture)
         capture_menu.addAction(capture_action)
@@ -425,12 +433,41 @@ class MainWindow(QMainWindow):
         layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
         dialog.exec()
 
+    def show_auto(self) -> None:
+        if self._auto_dialog is None:
+            dialog = AutoDialog(self)
+            dialog.captured.connect(self._on_auto_captured)
+            dialog.completed.connect(self._on_auto_completed)
+            self._auto_dialog = dialog
+        self._auto_dialog.show()
+        self._auto_dialog.raise_()
+        self._auto_dialog.activateWindow()
+
+    def _on_auto_captured(self, path: str, screen: str, result: dict[str, Any], boxes: Any, warnings: list[str]) -> None:
+        self.state.add_parsed(
+            path,
+            screen,
+            result or {},
+            boxes=boxes or [],
+            warnings=list(warnings or []),
+            confidence=1.0,
+        )
+        self._dirty = True
+        self.pages["overview"].refresh()
+        self._update_nav()
+        self.status_label.setText(f"自动采集：{screen}")
+
+    def _on_auto_completed(self, count: int) -> None:
+        self.refresh_all()
+        self._save_draft()
+        self.status_label.setText(f"自动采集完成：{count} 页")
+
     def show_help(self) -> None:
         QMessageBox.information(
             self,
             "使用说明",
-            "1. 打开游戏，截取名片 / 装备 / 数量 / 探索 / 抽卡页面（可拖入截图或直接截取游戏窗口）。\n"
-            "2. 在概览页点「智能识别」，工具会自动分类；也可以在对应页面单独识别。\n"
+            "1. 打开游戏，点顶部「自动采集」→「屏幕监听」，之后正常翻页面即可；工具会自动截图识别，不用手动截图。\n"
+            "2. 角色/灵子/奇波列表可用「自动翻阅」，需先停在对应页面；它会用普通鼠标点击逐项采集。\n"
             "3. 装备页识别不到角色名，请在表格里选择角色并核对 +N。\n"
             "4. 昵称优先使用识别值；识别不到会默认「星临者」，可在名片页修改。\n"
             "5. 导出页可复制/保存 JSON，或上传中转拿 12 位取件码，再到小程序导入。\n\n"
@@ -494,6 +531,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self._save_draft()
+        if self._auto_dialog is not None:
+            self._auto_dialog.shutdown()
         if self._task is not None:
             self._task.cancel()
             self.pool.waitForDone(2000)

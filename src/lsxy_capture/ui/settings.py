@@ -9,7 +9,7 @@ from pathlib import Path
 
 APP_NAME = "蓝色星原抽卡记录导出小工具"
 APP_ID = "XingyuanGachaExport"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.6.0"
 DEFAULT_NICKNAME = "星临者"
 DEFAULT_RELAY = "https://relay.xgbd.com.cn"
 MINIPROGRAM_NAME = "星原工坊"

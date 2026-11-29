@@ -98,7 +98,7 @@ def guess_character(
     best: tuple[str | None, str | None, float] = (None, None, 0.0)
     for box in boxes:
         text = box["text"].strip().strip("「」")
-        if not text or len(text) > 12 or any(word in text for word in UI_TEXT_BLACKLIST):
+        if not text or len(text) < 2 or len(text) > 12 or any(word in text for word in UI_TEXT_BLACKLIST):
             continue
         match = dicts.match("characters", text)
         if match.entry and match.score > best[2]:

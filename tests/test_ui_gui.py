@@ -90,3 +90,13 @@ def test_roster_page_and_export_notices(window):
     export = window.pages["export"]
     export.build()
     assert export.json.toPlainText().strip().startswith("{")
+
+
+def test_auto_dialog_constructs(window):
+    window.show_auto()
+    dialog = window._auto_dialog
+    assert dialog is not None
+    assert dialog.mode.count() == 4
+    assert dialog.mode.currentData() == "watch"
+    assert dialog.start_button.isEnabled()
+    dialog.close()

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.wintypes as wintypes
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,6 +74,8 @@ BI_RGB = 0
 DIB_RGB_COLORS = 0
 
 GAME_TITLE_HINTS = ("蓝色星原", "Azure Promilia", "AzurPromilia", "星原")
+# 工具自身窗口也含「星原」，必须排除，否则自动采集会盯住自己。
+TOOL_TITLE_HINTS = ("导出小工具", "自动采集")
 
 
 @dataclass
@@ -176,8 +179,20 @@ def list_windows(only_visible: bool = True, min_size: int = 320) -> list[WindowI
 
 def find_game_window(title_hint: str | None = None) -> WindowInfo | None:
     hints = (title_hint,) if title_hint else GAME_TITLE_HINTS
+    own_pid = os.getpid()
     windows = list_windows()
-    for window in windows:
+    candidates = [
+        window
+        for window in windows
+        if window.pid != own_pid and not any(word in window.title for word in TOOL_TITLE_HINTS)
+    ]
+    # 游戏本体标题优先于启动器（启动器标题也含「蓝色星原」）。
+    preferred = ("azurpromilia", "azure promilia")
+    for hint in preferred:
+        for window in candidates:
+            if hint in window.title.lower():
+                return window
+    for window in candidates:
         if any(hint.lower() in window.title.lower() for hint in hints):
             return window
     return None

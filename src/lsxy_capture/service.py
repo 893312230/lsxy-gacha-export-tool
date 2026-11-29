@@ -216,6 +216,7 @@ class ImageResult:
     confidence: float = 0.0
     hint: str | None = None
     warnings: list[str] = field(default_factory=list)
+    boxes: list[Box] = field(default_factory=list)
     result: dict[str, Any] = field(default_factory=dict)
 
 
@@ -235,6 +236,7 @@ def parse_image(
         screen=screen,
         confidence=1.0,
         warnings=list(result.get("warnings", [])),
+        boxes=boxes,
         result=result,
     )
 
@@ -265,6 +267,8 @@ def parse_images(
 
 
 def auto_parse_image(source: str | Path | bytes | bytearray | Any, character_name: str | None = None) -> ImageResult:
+    from .ocr import ocr_image
+
     boxes = ocr_image(_read_image(source))
     screen, confidence, _ = detect_screen(boxes)
     if screen is None:
@@ -284,13 +288,10 @@ def auto_parse_image(source: str | Path | bytes | bytearray | Any, character_nam
             result={},
         )
     kind = detect_bag_kind(boxes) if screen == "bag" else None
-    result = parse_boxes(screen, boxes, None, kind, character_name)
-    return ImageResult(
-        screen=screen,
-        confidence=round(confidence, 2),
-        warnings=list(result.get("warnings", [])),
-        result=result,
-    )
+    # 界面已确定后按该界面的区域重新识别（角色详情/灵子/奇波需要放大右侧面板）。
+    parsed = parse_image(source, screen, bag_kind=kind, character_name=character_name)
+    parsed.confidence = round(confidence, 2)
+    return parsed
 
 
 def auto_parse_images(sources: Iterable[str | Path | bytes | bytearray | Any], character_name: str | None = None) -> dict[str, Any]:

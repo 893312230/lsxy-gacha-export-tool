@@ -176,3 +176,14 @@ def test_equipment_without_page_anchor_stays_unknown(dicts):
     result = parse_equipment_page(boxes, dicts)
     assert result.weapon is None
     assert result.armor is None
+
+
+def test_equipment_ignores_single_char_stray_text(dicts):
+    boxes = [
+        box("源", 1544, 711),
+        box("一键装备", 1378, 708),
+        box("+0", 1205, 569),
+    ]
+    result = parse_equipment_page(boxes, dicts)
+    assert result.character_bid is None
+    assert result.character_name is None
