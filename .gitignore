@@ -36,3 +36,6 @@ Thumbs.db
 # 安卓截图含真机 UID，不进公开仓库
 docs/screenshots/android-*.png
 docs/screenshots/client-overview.png
+
+# 仅用于本机 M0 取证的提权代理，不随开源客户端分发
+tools/elev_agent.py
