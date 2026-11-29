@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>蓝色星原抽卡记录导出小工具 · 手机上传</title>
+  <style>
+    :root { color-scheme: light; --bg:#f5f2ea; --card:#ffffff; --line:#d9dfe6; --text:#1f2a37; --muted:#63768a; --accent:#2f6fb5; --ok:#2e8b57; --warn:#a8690b; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding:16px 14px 96px; }
+    h1 { font-size:20px; margin:4px 0 6px; }
+    .sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+    .card h2 { font-size:15px; margin:0 0 4px; }
+    .card p { color:var(--muted); font-size:12.5px; margin:0 0 10px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    button { appearance:none; border:0; border-radius:10px; padding:10px 14px; font-size:14px; font-weight:600; background:var(--accent); color:#ffffff; }
+    button.ghost { background:transparent; color:var(--text); border:1px solid var(--line); }
+    button:disabled { opacity:.45; }
+    input[type=file] { display:none; }
+    .pick { display:inline-flex; align-items:center; gap:6px; border:1px dashed var(--line); border-radius:10px; padding:10px 14px; color:var(--muted); font-size:13px; }
+    .status { font-size:12px; color:var(--muted); min-height:18px; }
+    .status.ok { color:var(--ok); } .status.warn { color:var(--warn); }
+    .summary { font-size:13px; white-space:pre-wrap; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .chip { border:1px solid var(--line); border-radius:999px; padding:2px 10px; font-size:12px; color:var(--muted); }
+    .bar { position:fixed; left:0; right:0; bottom:0; padding:12px 14px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(180deg, rgba(245,242,234,.75), #f5f2ea 40%); display:flex; gap:8px; }
+    .bar button { flex:1; padding:13px; }
+    textarea { width:100%; min-height:220px; background:#f8f6f0; color:#1f2a37; border:1px solid var(--line); border-radius:10px; padding:10px; font:12px/1.45 ui-monospace,Consolas,monospace; }
+    .warn { color:var(--warn); font-size:12px; white-space:pre-wrap; }
+    .hidden { display:none; }
+    label.uid { display:flex; gap:8px; align-items:center; margin-top:8px; font-size:13px; color:var(--muted); }
+    label.uid input { flex:1; background:#0b1220; border:1px solid var(--line); border-radius:8px; color:var(--text); padding:9px 10px; font-size:14px; }
+    select { background:#ffffff; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px; font-size:13px; max-width:100%; }
+    .etab { width:100%; border-collapse:collapse; font-size:13px; }
+    .etab th, .etab td { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+    .etab input { width:96px; background:#0b1220; border:1px solid var(--line); border-radius:6px; color:var(--text); padding:7px; font-size:13px; }
+    .etab select { width:132px; background:#0b1220; border:1px solid var(--line); border-radius:6px; color:var(--text); padding:7px; font-size:13px; }
+  </style>
+</head>
+<body>
+  <h1>蓝色星原抽卡记录导出小工具</h1>
+  <div class="sub">手机选截图上传到电脑，本机识别后生成小程序「星原工坊」导入 JSON。不上传第三方服务器。</div>
+
+  <div class="card">
+    <h2>采集结果</h2>
+    <div id="summary" class="summary">还没有数据</div>
+    <div id="warnings" class="warn"></div>
+    <label class="uid">UID（自动识别失败时手填）<input id="uidInput" inputmode="numeric" placeholder="如 10000000001" /></label>
+    <label class="uid">昵称（识别不到时手填）<input id="nickInput" placeholder="如 非酋的眼泪" /></label>
+    <label class="uid">创号日期<input id="createdInput" type="date" /></label>
+    <div class="row" style="margin-top:8px">
+      <label class="uid">角色<input id="countCharacters" type="number" min="0" placeholder="数量" style="width:90px" /></label>
+      <label class="uid">奇波<input id="countChibos" type="number" min="0" placeholder="数量" style="width:90px" /></label>
+      <label class="uid">灵子<input id="countSouls" type="number" min="0" placeholder="数量" style="width:90px" /></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>智能识别（推荐）</h2>
+    <p>一次选择多张截图，自动判断名片/角色装备/探索/背包/抽卡并分类识别。</p>
+    <div class="row">
+      <label class="pick">选择截图<input type="file" accept="image/*" id="autoFiles" multiple /></label>
+      <button class="ghost" id="autoBtn" disabled>智能识别</button>
+    </div>
+    <div class="status" id="status-auto">未选择</div>
+    <div class="chips" id="autoScreens"></div>
+  </div>
+
+  <div class="card hidden" id="winCard">
+    <h2>Windows 直采</h2>
+    <p>在 PC 上直接截取游戏窗口：切换游戏页面后点对应按钮即可，不用手动截图。</p>
+    <div class="row">
+      <select id="windowSelect"></select>
+      <button class="ghost" id="refreshWindows">刷新窗口</button>
+    </div>
+    <div class="chips" style="margin-top:10px">
+      <button class="ghost" data-cap="profile">名片</button>
+      <button class="ghost" data-cap="equipment">角色装备</button>
+      <button class="ghost" data-cap="bag">奇波/灵子</button>
+      <button class="ghost" data-cap="exploration">探索</button>
+      <button class="ghost" data-cap="gacha">抽卡页</button>
+    </div>
+    <div class="status" id="status-win"></div>
+  </div>
+
+  <div class="card">
+    <h2>1. 名片 / 个人信息</h2>
+    <p>含 UID 与「创号日期」。选 1 张即可。</p>
+    <div class="row">
+      <label class="pick">选择截图<input type="file" accept="image/*" data-screen="profile" multiple /></label>
+      <button class="ghost" data-action="profile" disabled>上传识别</button>
+    </div>
+    <div class="status" id="status-profile"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 角色装备</h2>
+    <p>每个角色截一张「装备」页（含武器/防具的 +N 强化等级）。可多选。</p>
+    <label class="uid">角色名（识别不到时手填）<input id="charName" placeholder="如 忒拉拉" /></label>
+    <div class="row">
+      <label class="pick">选择截图<input type="file" accept="image/*" data-screen="equipment" multiple /></label>
+      <button class="ghost" data-action="equipment" disabled>上传识别</button>
+    </div>
+    <div class="status" id="status-equipment"></div>
+  </div>
+
+  <div class="card hidden" id="charCard">
+    <h2>角色强化等级复核</h2>
+    <p>武器/防具强化等级（+N）。空槽会识别为 +0；识别不到时可手动填写/修正，留空表示未记录。</p>
+    <table class="etab"><thead><tr><th>角色</th><th>武器 +N</th><th>防具 +N</th></tr></thead><tbody id="charTable"></tbody></table>
+  </div>
+
+  <div class="card">
+    <h2>3. 奇波 / 灵子数量</h2>
+    <p>打开奇波图鉴/盒子、灵子图鉴/背包，各截一张（让拥有数量可见）。</p>
+    <div class="row">
+      <select id="bagKind"><option value="chibos">奇波</option><option value="souls">灵子</option><option value="characters">角色</option></select>
+      <label class="pick">选择截图<input type="file" accept="image/*" data-screen="bag" multiple /></label>
+      <button class="ghost" data-action="bag" disabled>上传识别</button>
+    </div>
+    <div class="status" id="status-bag"></div>
+  </div>
+
+  <div class="card">
+    <h2>4. 探索</h2>
+    <p>大地图/探索页：探索度、探索等级、区域百分比。</p>
+    <div class="row">
+      <label class="pick">选择截图<input type="file" accept="image/*" data-screen="exploration" multiple /></label>
+      <button class="ghost" data-action="exploration" disabled>上传识别</button>
+    </div>
+    <div class="status" id="status-exploration"></div>
+  </div>
+
+  <div class="card">
+    <h2>5. 抽卡历史</h2>
+    <p>五个分类逐页截图。分类可留空（页面里的卡池名会带出分类）。</p>
+    <div class="row">
+      <label class="pick">选择截图<input type="file" accept="image/*" data-screen="gacha" multiple /></label>
+      <button class="ghost" data-action="gacha" disabled>上传识别</button>
+    </div>
+    <div class="status" id="status-gacha"></div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>导入 JSON</h2>
+    <textarea id="result" readonly></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="copyBtn">复制</button>
+      <button class="ghost" id="downloadBtn">下载文件</button>
+    </div>
+    <div class="status" id="resultStatus"></div>
+  </div>
+
+  <div class="card hidden" id="relayCard">
+    <h2>上传并生成取件码（可选）</h2>
+    <p>把当前导入 JSON 临时上传到中转服务，小程序输入 12 位取件码导入；默认 15 分钟后过期。</p>
+    <label class="uid">中转地址<input id="relayUrl" placeholder="https://relay.example.com" /></label>
+    <label class="uid">上传 Token（可选）<input id="relayToken" type="password" /></label>
+    <div class="row" style="margin-top:8px">
+      <button class="ghost" id="relayBtn" disabled>上传并生成取件码</button>
+      <button class="ghost hidden" id="relayCopyBtn">复制取件码</button>
+    </div>
+    <div class="status" id="relayStatus"></div>
+  </div>
+
+  <div class="bar">
+    <button id="buildBtn">生成导入 JSON</button>
+    <button class="ghost" id="resetBtn">清空</button>
+  </div>
+
+  <script>
+    const TOKEN = new URLSearchParams(location.search).get('token') || '';
+    const apiFetch = (url, options = {}) => window.fetch(url, {
+      ...options,
+      headers: { ...(options.headers || {}), ...(TOKEN ? { 'X-Token': TOKEN } : {}) }
+    });
+    const capture = {
+      schema: 'lsxy-capture/1',
+      game: { platform: 'android', capturedAt: new Date().toISOString() },
+      player: {},
+      counts: {},
+      characters: [],
+      chibos: [],
+      souls: [],
+      exploration: { mode: 'both', percent: null, level: null, regions: [] },
+      gacha: { pools: [], records: [] },
+      provenance: { source: 'ui-ocr', reviewed: false, screens: {}, lowConfidenceFields: [] }
+    };
+    const files = {};
+    const pages = new Set();
+    const warnings = new Set();
+
+    document.querySelectorAll('input[type=file][data-screen]').forEach(input => {
+      input.addEventListener('change', () => {
+        files[input.dataset.screen] = [...(input.files || [])];
+        const status = document.getElementById('status-' + input.dataset.screen);
+        status.textContent = files[input.dataset.screen].length ? `已选 ${files[input.dataset.screen].length} 张` : '未选择';
+        status.className = 'status';
+        document.querySelector(`[data-action="${input.dataset.screen}"]`).disabled = !files[input.dataset.screen].length;
+      });
+    });
+
+    let autoSelected = [];
+    const autoInput = document.getElementById('autoFiles');
+    autoInput.addEventListener('change', () => {
+      autoSelected = [...(autoInput.files || [])];
+      const status = document.getElementById('status-auto');
+      status.textContent = autoSelected.length ? `已选 ${autoSelected.length} 张` : '未选择';
+      status.className = 'status';
+      document.getElementById('autoBtn').disabled = !autoSelected.length;
+    });
+
+    document.getElementById('autoBtn').addEventListener('click', async () => {
+      if (!autoSelected.length) return;
+      const button = document.getElementById('autoBtn');
+      const status = document.getElementById('status-auto');
+      const chips = document.getElementById('autoScreens');
+      button.disabled = true;
+      status.textContent = `正在识别 ${autoSelected.length} 张…`;
+      status.className = 'status';
+      try {
+        const images = await Promise.all(autoSelected.map(fileToDataUrl));
+        const response = await apiFetch('/api/auto-parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ images })
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        mergeResult(result);
+        render();
+        const labels = { profile: '名片', equipment: '角色装备', exploration: '探索', bag: '奇波/灵子', gacha: '抽卡' };
+        chips.replaceChildren();
+        for (const item of result.screens || []) {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          const label = item.screen ? labels[item.screen] : '未识别';
+          chip.textContent = `第 ${item.index + 1} 张：${label}${item.confidence ? ` ${Math.round(item.confidence * 100)}%` : ''}`;
+          chips.appendChild(chip);
+        }
+        const okCount = (result.screens || []).filter(item => item.screen).length;
+        status.textContent = `识别完成：${okCount}/${autoSelected.length} 张已分流`;
+        status.className = 'status ok';
+      } catch (error) {
+        status.textContent = `识别失败：${error.message}`;
+        status.className = 'status warn';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    let characterCatalog = [];
+    apiFetch('/api/characters')
+      .then(response => response.ok ? response.json() : { characters: [] })
+      .then(data => { characterCatalog = data.characters || []; render(); })
+      .catch(() => {});
+
+    function mergeCharacters(list) {
+      for (const incoming of list || []) {
+        const hasEnhance = Number.isFinite(incoming?.weapon) || Number.isFinite(incoming?.armor);
+        if (!incoming || (!incoming.bid && !incoming.name && !hasEnhance)) continue;
+        const key = incoming.bid || incoming.name;
+        let current = key ? capture.characters.find(item => (item.bid || item.name) === key) : null;
+        if (!current) { current = { bid: '', name: '', equipScore: null, weapon: null, armor: null, stats: {} }; capture.characters.push(current); }
+        if (incoming.bid) current.bid = incoming.bid;
+        if (incoming.name) current.name = incoming.name;
+        if (Number.isFinite(incoming.equipScore)) current.equipScore = incoming.equipScore;
+        if (Number.isFinite(incoming.weapon)) current.weapon = incoming.weapon;
+        if (Number.isFinite(incoming.armor)) current.armor = incoming.armor;
+        if (incoming.stats && Object.keys(incoming.stats).length) current.stats = { ...(current.stats || {}), ...incoming.stats };
+      }
+    }
+
+    function mergeResult(result) {
+      if (result.profile) {
+        for (const key of ['uid', 'nickname', 'createdAt', 'playDays']) {
+          if (result.profile[key] != null) capture.player[key] = result.profile[key];
+        }
+      }
+      if (result.counts) {
+        for (const [key, value] of Object.entries(result.counts)) if (value != null) capture.counts[key] = value;
+      }
+      mergeCharacters(result.characters);
+      if (result.exploration) {
+        const e = result.exploration;
+        if (e.percent != null || (e.regions || []).length) capture.exploration = e;
+      }
+      if (result.records && result.records.length) {
+        const signature = result.records.map(record => `${record.gachaTime}|${record.poolId}|${record.itemId || record.itemName}|${record.rarity}`).sort().join('\n');
+        if (!pages.has(signature)) {
+          pages.add(signature);
+          capture.gacha.records.push(...result.records);
+        }
+      }
+      for (const warning of result.warnings || []) warnings.add(warning);
+    }
+
+    async function upload(screen) {
+      const list = files[screen] || [];
+      if (!list.length) return;
+      const status = document.getElementById('status-' + screen);
+      const button = document.querySelector(`[data-action="${screen}"]`);
+      button.disabled = true;
+      status.textContent = `正在上传 ${list.length} 张…`;
+      status.className = 'status';
+      try {
+        const images = await Promise.all(list.map(fileToDataUrl));
+        const body = { screen, images };
+        if (screen === 'bag') body.bag_kind = document.getElementById('bagKind').value;
+        if (screen === 'equipment') body.character_name = document.getElementById('charName').value.trim() || null;
+        const response = await apiFetch('/api/parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        mergeResult(result);
+        status.textContent = `识别完成：${list.length} 张` + ((result.warnings || []).length ? `，${result.warnings.length} 条提示` : '');
+        status.className = 'status ok';
+        render();
+      } catch (error) {
+        status.textContent = `识别失败：${error.message}`;
+        status.className = 'status warn';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    const countInputs = {
+      characters: document.getElementById('countCharacters'),
+      chibos: document.getElementById('countChibos'),
+      souls: document.getElementById('countSouls')
+    };
+    for (const [kind, input] of Object.entries(countInputs)) {
+      input.addEventListener('input', () => {
+        const value = input.value.trim();
+        capture.counts[kind] = value === '' ? null : Math.max(0, Math.floor(Number(value)));
+        render();
+      });
+    }
+
+    const createdInput = document.getElementById('createdInput');
+    createdInput.addEventListener('change', () => {
+      if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(createdInput.value)) capture.player.createdAt = createdInput.value;
+      else delete capture.player.createdAt;
+      render();
+    });
+
+    function levelInput(character, key) {
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = '0';
+      input.placeholder = '未记录';
+      if (Number.isFinite(character[key])) input.value = character[key];
+      input.addEventListener('input', () => {
+        const value = input.value.trim();
+        character[key] = value === '' ? null : Math.max(0, Math.floor(Number(value)));
+        render();
+      });
+      return input;
+    }
+
+    function renderCharacters() {
+      const card = document.getElementById('charCard');
+      const body = document.getElementById('charTable');
+      const list = capture.characters;
+      body.replaceChildren();
+      if (!list.length) { card.classList.add('hidden'); return; }
+      card.classList.remove('hidden');
+      list.forEach(character => {
+        const row = document.createElement('tr');
+        const name = document.createElement('td');
+        if (!character.bid) {
+          const select = document.createElement('select');
+          const placeholder = document.createElement('option');
+          placeholder.value = '';
+          placeholder.textContent = '未指定角色';
+          select.appendChild(placeholder);
+          for (const entry of characterCatalog) {
+            const option = document.createElement('option');
+            option.value = entry.bid;
+            option.textContent = entry.name;
+            select.appendChild(option);
+          }
+          select.value = character.bid || '';
+          select.addEventListener('change', () => {
+            const entry = characterCatalog.find(item => item.bid === select.value);
+            character.bid = entry ? entry.bid : '';
+            character.name = entry ? entry.name : '';
+            render();
+          });
+          name.appendChild(select);
+        } else {
+          name.textContent = character.name || character.bid;
+        }
+        const weapon = document.createElement('td');
+        weapon.appendChild(levelInput(character, 'weapon'));
+        const armor = document.createElement('td');
+        armor.appendChild(levelInput(character, 'armor'));
+        row.append(name, weapon, armor);
+        body.appendChild(row);
+      });
+    }
+
+    function render() {
+      const uid = document.getElementById('uidInput').value.trim() || capture.player.uid;
+      const nickname = document.getElementById('nickInput').value.trim() || capture.player.nickname;
+      const lines = [
+        `UID：${uid || '未识别'}`,
+        nickname ? `昵称：${nickname}` : '',
+        capture.player.createdAt ? `创号日期：${capture.player.createdAt}` : '',
+        capture.player.playDays != null ? `降临天数：${capture.player.playDays}` : '',
+        capture.exploration.percent != null ? `地图探索：${capture.exploration.percent}%` : '',
+        capture.exploration.regions && capture.exploration.regions.length ? `探索区域：${capture.exploration.regions.length} 个` : '',
+        `角色：${capture.characters.length || capture.counts.characters || 0} 名${capture.characters.some(c => !c.bid && !c.name) ? `（${capture.characters.filter(c => !c.bid && !c.name).length} 名待指定）` : ''}（强化等级 ${capture.characters.filter(c => Number.isFinite(c.weapon) || Number.isFinite(c.armor)).length} 名）`,
+        capture.counts.chibos != null ? `奇波：${capture.counts.chibos} 只` : '',
+        capture.counts.souls != null ? `灵子：${capture.counts.souls} 个` : '',
+        `抽卡记录：${capture.gacha.records.length} 条`
+      ].filter(Boolean);
+      document.getElementById('summary').textContent = lines.join('\n');
+      document.getElementById('warnings').textContent = [...warnings].slice(0, 8).join('\n');
+      if (capture.player.createdAt && createdInput.value !== capture.player.createdAt) createdInput.value = capture.player.createdAt;
+      if (capture.player.uid && uidInput.value !== capture.player.uid) uidInput.value = capture.player.uid;
+      if (capture.player.nickname && nickInput.value !== capture.player.nickname) nickInput.value = capture.player.nickname;
+      for (const [kind, input] of Object.entries(countInputs)) {
+        const value = capture.counts[kind];
+        if (value != null && input.value !== String(value)) input.value = value;
+      }
+      renderCharacters();
+    }
+
+    document.querySelectorAll('[data-action]').forEach(button => {
+      button.addEventListener('click', () => upload(button.dataset.action));
+    });
+
+    const uidInput = document.getElementById('uidInput');
+    const nickInput = document.getElementById('nickInput');
+    uidInput.addEventListener('input', render);
+    nickInput.addEventListener('input', render);
+
+    let lastPayload = null;
+    let lastRelayCode = '';
+    document.getElementById('buildBtn').addEventListener('click', async () => {
+      const uid = uidInput.value.trim() || capture.player.uid;
+      const nickname = nickInput.value.trim() || capture.player.nickname;
+      if (!uid) { alert('请先采集名片页，或手动填写 UID'); return; }
+      capture.player.uid = uid;
+      if (nickname) capture.player.nickname = nickname;
+      if (capture.exploration.percent == null && !(capture.exploration.regions || []).length) {
+        delete capture.exploration;
+      }
+      const response = await apiFetch('/api/payload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ capture })
+      });
+      if (!response.ok) { alert(`生成失败：HTTP ${response.status}`); return; }
+      const result = await response.json();
+      lastPayload = result.payload;
+      lastRelayCode = '';
+      document.getElementById('resultCard').classList.remove('hidden');
+      document.getElementById('relayCard').classList.remove('hidden');
+      document.getElementById('relayBtn').disabled = false;
+      document.getElementById('relayCopyBtn').classList.add('hidden');
+      document.getElementById('relayStatus').textContent = '';
+      document.getElementById('result').value = JSON.stringify(result.payload, null, 2);
+      document.getElementById('resultStatus').textContent = (result.errors && result.errors.length)
+        ? `校验提示：${result.errors.join('；')}` : '校验通过，可复制到小程序导入页';
+    });
+
+    document.getElementById('relayBtn').addEventListener('click', async () => {
+      if (!lastPayload) return;
+      const button = document.getElementById('relayBtn');
+      const status = document.getElementById('relayStatus');
+      const baseUrl = document.getElementById('relayUrl').value.trim();
+      const token = document.getElementById('relayToken').value.trim();
+      if (!baseUrl) { status.textContent = '请先填写中转地址'; status.className = 'status warn'; return; }
+      button.disabled = true;
+      status.textContent = '正在上传…';
+      status.className = 'status';
+      try {
+        const response = await apiFetch('/api/relay/upload-player', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ baseUrl, token, payload: lastPayload })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+        lastRelayCode = data.code;
+        const expires = data.expiresAt ? new Date(data.expiresAt).toLocaleString() : '';
+        status.textContent = `取件码：${data.code}${expires ? `（有效期至 ${expires}）` : ''}`;
+        status.className = 'status ok';
+        document.getElementById('relayCopyBtn').classList.remove('hidden');
+      } catch (error) {
+        status.textContent = `上传失败：${error.message}`;
+        status.className = 'status warn';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById('relayCopyBtn').addEventListener('click', async () => {
+      if (!lastRelayCode) return;
+      await navigator.clipboard.writeText(lastRelayCode);
+      document.getElementById('relayStatus').textContent = '取件码已复制';
+    });
+
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(document.getElementById('result').value);
+      document.getElementById('resultStatus').textContent = '已复制';
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const blob = new Blob([document.getElementById('result').value], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `lsxy-player-${capture.player.uid || 'unknown'}.json`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+
+    async function loadWindows() {
+      try {
+        const response = await apiFetch('/api/windows');
+        const data = await response.json();
+        const card = document.getElementById('winCard');
+        const select = document.getElementById('windowSelect');
+        if (data.platform !== 'win32' || !data.windows.length) { card.classList.add('hidden'); return; }
+        card.classList.remove('hidden');
+        select.innerHTML = '';
+        for (const window of data.windows) {
+          const option = document.createElement('option');
+          option.value = window.title;
+          option.textContent = `${window.title} (${window.size[0]}x${window.size[1]})`;
+          select.appendChild(option);
+        }
+      } catch { /* 手机端没有 /api/windows 也能用 */ }
+    }
+
+    async function directCapture(screen) {
+      const status = document.getElementById('status-win');
+      status.textContent = '正在截图识别…';
+      status.className = 'status';
+      try {
+        const body = { screen, window: document.getElementById('windowSelect').value || null };
+        if (screen === 'bag') body.bag_kind = document.getElementById('bagKind').value;
+        if (screen === 'equipment') body.character_name = document.getElementById('charName').value.trim() || null;
+        const response = await apiFetch('/api/capture', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        mergeResult(result);
+        render();
+        status.textContent = `已采集：${result.window || ''} ${result.size || ''}${result.image ? ' · ' + result.image : ''}`;
+        status.className = 'status ok';
+      } catch (error) {
+        status.textContent = `失败：${error.message}`;
+        status.className = 'status warn';
+      }
+    }
+
+    document.querySelectorAll('[data-cap]').forEach(button => button.addEventListener('click', () => directCapture(button.dataset.cap)));
+    document.getElementById('refreshWindows').addEventListener('click', loadWindows);
+    loadWindows();
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (!confirm('清空当前所有识别结果？')) return;
+      location.reload();
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# 运行依赖（Windows 桌面客户端 + 手机上传）
+numpy>=1.26
+opencv-python-headless>=4.9
+pillow>=10
+rapidfuzz>=3
+
+# OCR：PP-OCRv6 small（默认，与 OK-WW 同款）+ RapidOCR 回退
+onnxocr-ppocrv6==0.0.1
+onnxruntime>=1.17
+rapidocr_onnxruntime>=1.4
+opencc-python-reimplemented>=0.1.7
+
+# 桌面客户端 / 手机上传
+PySide6>=6.7,<6.11
+fastapi>=0.110
+uvicorn>=0.29
+segno>=1.6
+
+# 开发/测试/打包
+pytest>=8
+pytest-qt>=4.4
+pyinstaller>=6.5

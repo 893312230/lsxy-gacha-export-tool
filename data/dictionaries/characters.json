@@ -1,0 +1,150 @@
+{
+ "generatedAt": "2026-11-28T11:25:43+08:00",
+ "source": "D:\\xingyuan-gongfang\\src\\config\\characters.js",
+ "entries": [
+  {
+   "id": "char-abi",
+   "bid": "107003",
+   "name": "阿比",
+   "rarity": 5
+  },
+  {
+   "id": "char-ainisi",
+   "bid": "112002",
+   "name": "艾妮丝",
+   "rarity": 4
+  },
+  {
+   "id": "char-falanta",
+   "bid": "111001",
+   "name": "法兰塔",
+   "rarity": 5
+  },
+  {
+   "id": "char-fengtang",
+   "bid": "199008",
+   "name": "枫糖",
+   "rarity": 4
+  },
+  {
+   "id": "char-hanyouyou",
+   "bid": "101003",
+   "name": "寒悠悠",
+   "rarity": 4
+  },
+  {
+   "id": "char-hongbaoshi",
+   "bid": "103002",
+   "name": "红宝石",
+   "rarity": 5
+  },
+  {
+   "id": "char-jisebeilu",
+   "bid": "112001",
+   "name": "姬瑟贝露",
+   "rarity": 5
+  },
+  {
+   "id": "char-katalu",
+   "bid": "108005",
+   "name": "卡塔露",
+   "rarity": 4
+  },
+  {
+   "id": "char-lili",
+   "bid": "102001",
+   "name": "莉莉",
+   "rarity": 4
+  },
+  {
+   "id": "char-luluka",
+   "bid": "108002",
+   "name": "璐璐卡",
+   "rarity": 5
+  },
+  {
+   "id": "char-luoqing",
+   "bid": "101006",
+   "name": "洛卿",
+   "rarity": 5
+  },
+  {
+   "id": "char-midi",
+   "bid": "108003",
+   "name": "米蒂",
+   "rarity": 4
+  },
+  {
+   "id": "char-misha",
+   "bid": "107002",
+   "name": "米砂",
+   "rarity": 5
+  },
+  {
+   "id": "char-moyin",
+   "bid": "109001",
+   "name": "末音",
+   "rarity": 5
+  },
+  {
+   "id": "char-nuonuo",
+   "bid": "199003",
+   "name": "诺诺",
+   "rarity": 4
+  },
+  {
+   "id": "char-pengpeng",
+   "bid": "101007",
+   "name": "芃芃",
+   "rarity": 4
+  },
+  {
+   "id": "char-telala",
+   "bid": "108001",
+   "name": "忒拉拉",
+   "rarity": 4
+  },
+  {
+   "id": "char-tushanxiaoyu",
+   "bid": "101010",
+   "name": "涂山小玉",
+   "rarity": 5
+  },
+  {
+   "id": "char-xifuliya",
+   "bid": "107001",
+   "name": "西芙莉雅",
+   "rarity": 4
+  },
+  {
+   "id": "char-xiaer",
+   "bid": "109002",
+   "name": "夏儿",
+   "rarity": 5
+  },
+  {
+   "id": "char-xinglinzhe",
+   "bid": "199001",
+   "name": "星临者",
+   "rarity": 4
+  },
+  {
+   "id": "char-yuanqiancai",
+   "bid": "104001",
+   "name": "源千代",
+   "rarity": 5
+  },
+  {
+   "id": "char-peipei",
+   "bid": "101008",
+   "name": "佩佩",
+   "rarity": 5
+  },
+  {
+   "id": "char-lanxiangzi",
+   "bid": "101014",
+   "name": "兰香子",
+   "rarity": 5
+  }
+ ]
+}

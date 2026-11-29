@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "note": "真实 M0 截图回归语料；tools/ocr_bench.py 逐屏断言字段。",
+  "screens": [
+    {
+      "image": "out/screens/m0_gacha_history.png",
+      "screen": "gacha",
+      "expect": {
+        "records": 5,
+        "pool": "桃笺为契",
+        "poolId": "xianding",
+        "items": ["焰境之灵", "残局", "禁呪", "苍鹰图腾", "枫糖"],
+        "rarities": [3, 3, 3, 3, 4],
+        "time": "2026-11-26 12:53"
+      }
+    },
+    {
+      "image": "out/screens/m0_profile_card2.png",
+      "screen": "profile",
+      "expect": {
+        "uid": "14598113254",
+        "nickname": "非酋的眼泪"
+      }
+    },
+    {
+      "image": "out/screens/m0_bag_souls.png",
+      "screen": "bag",
+      "bag_kind": "souls",
+      "expect": {
+        "souls": 37
+      }
+    },
+    {
+      "image": "out/screens/m0_explore_panel.png",
+      "screen": "exploration",
+      "expect": {
+        "regions": 3,
+        "percent": 0.3,
+        "region_names": ["雾叶密林", "倚风林地", "狼嚎平原"]
+      }
+    },
+    {
+      "image": "out/screens/m0_char_1_equip.png",
+      "screen": "equipment",
+      "expect": {
+        "weapon": 0,
+        "armor": 0
+      }
+    }
+  ]
+}

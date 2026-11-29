@@ -1,0 +1,634 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xingyuan.local/schema/lsxy-capture/1",
+  "title": "lsxy-capture",
+  "type": "object",
+  "required": [
+    "schema",
+    "game",
+    "player",
+    "characters",
+    "chibos",
+    "souls",
+    "exploration",
+    "gacha",
+    "provenance"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "lsxy-capture/1"
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "platform",
+        "capturedAt"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "win",
+            "android",
+            "ios"
+          ]
+        },
+        "appVersion": {
+          "type": "string"
+        },
+        "resourceVersion": {
+          "type": "string"
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": true
+    },
+    "player": {
+      "type": "object",
+      "required": [
+        "uid"
+      ],
+      "properties": {
+        "uid": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$"
+        },
+        "zoneId": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "playerId": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "nickname": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "level": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "createdAtRaw": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "playDays": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "characters": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "chibos": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "souls": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "bid",
+          "name"
+        ],
+        "properties": {
+          "bid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "star": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bond": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "spirit": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "skillLevels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "equipScore": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "hp": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "atk": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "def": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "breakPower": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "critRate": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "overlimit": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "ornaments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lv": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "score": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "grade": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "quality": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "weapon": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "armor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "chibos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "configId"
+        ],
+        "properties": {
+          "configId": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "souls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "advance": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "exploration": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "global",
+            "per-region",
+            "both"
+          ]
+        },
+        "percent": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "level": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "mapId"
+            ],
+            "properties": {
+              "mapId": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "percent": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              },
+              "level": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "missionsDone": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "missionsTotal": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "gacha": {
+      "type": "object",
+      "properties": {
+        "pools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "poolId"
+            ],
+            "properties": {
+              "poolId": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "startAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "endAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rates": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "featured": {
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "drawCount": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "pityCount": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "gachaTime",
+              "poolId",
+              "itemType",
+              "itemId",
+              "rarity"
+            ],
+            "properties": {
+              "recordId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "gachaTime": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "gachaTimeRaw": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "poolId": {
+                "type": "string"
+              },
+              "itemType": {
+                "type": "integer"
+              },
+              "itemId": {
+                "type": "string"
+              },
+              "itemName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rarity": {
+                "type": "integer"
+              },
+              "isUp": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "rewardIndex": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "source"
+      ],
+      "properties": {
+        "source": {
+          "enum": [
+            "ui-ocr",
+            "manual",
+            "protocol",
+            "mixed"
+          ]
+        },
+        "reviewed": {
+          "type": "boolean"
+        },
+        "screens": {
+          "type": "object"
+        },
+        "lowConfidenceFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "toolVersion": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "collectionsComplete": {
+      "type": "object",
+      "properties": {
+        "characters": {
+          "type": "boolean"
+        },
+        "chibos": {
+          "type": "boolean"
+        },
+        "souls": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

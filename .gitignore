@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 构建产物
+build/
+dist/
+cache/
+
+# 历史协议/竞品研究代码，不随开源仓库分发
+legacy/
+
+# 本机采集/调试产物（截图、草稿、OCR 中间结果）
+out/
+*.log
+
+# 配置与密钥（生产中转 Token 等）
+.env
+.env.*
+*.pem
+*.key
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 安卓截图含真机 UID，不进公开仓库
+docs/screenshots/android-*.png
+docs/screenshots/client-overview.png

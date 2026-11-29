@@ -1,0 +1,108 @@
+{
+ "generatedAt": "2026-11-28T13:17:25+08:00",
+ "source": "D:/ap_work/out/game_20261126_pools.json",
+ "pools": {
+  "xianding": {
+   "name": "桃笺为契",
+   "category": 1,
+   "startAt": "2026-11-26 10:00",
+   "endAt": "2026-12-17 03:59",
+   "rates": {
+    "fiveStar": 0.8,
+    "fourStar": 6.0,
+    "guarantee": 90,
+    "softPity": "71-80:2;81-89:8",
+    "upRate": 1.0,
+    "upGuaranteed": true,
+    "tenPullMinRarity": 4,
+    "text": "五星0.800%/综合1.716%; 四星6.000%/综合12.000%; 三星灵子93.200%"
+   },
+   "featured": [
+    "涂山小玉(5星,猛攻·风&光,占五星100%)",
+    "枫糖(4星,增幅·光&木,占四星50%)",
+    "艾妮丝(4星,赋予·光&地,占四星50%)"
+   ],
+   "sourceUrl": "https://azurpromilia.manjuu.com/home/news/detail/912783489026363392/",
+   "announcementUrl": "https://azurpromilia.manjuu.com/home/news/detail/912104344520888320/"
+  },
+  "jidian": {
+   "name": "绯影入怀",
+   "category": 2,
+   "startAt": "2026-11-26 10:00",
+   "endAt": "2026-12-17 03:59",
+   "rates": {
+    "fiveStar": 1.2,
+    "fourStar": 6.0,
+    "guarantee": 80,
+    "softPity": "61-70:2;71-79:8",
+    "upRate": 1.0,
+    "upGuaranteed": true,
+    "tenPullMinRarity": 4,
+    "text": "五星1.200%/综合2.141%; 四星6.000%/综合12.000%; 三星灵子92.800%"
+   },
+   "featured": [
+    "花之舞(5星,猛攻,占五星100%)",
+    "折纸寄情(4星,猛攻,占四星50%)",
+    "未来之星(4星,增幅,占四星50%)",
+    "一点都不痛(4星,赋予,占四星50%)"
+   ],
+   "sourceUrl": "https://azurpromilia.manjuu.com/home/news/detail/913161199422672896/",
+   "announcementUrl": "https://azurpromilia.manjuu.com/home/news/detail/912105412612984832/"
+  },
+  "newbie": {
+   "name": "始源观测",
+   "category": 8,
+   "startAt": "2026-11-26 10:00",
+   "endAt": null,
+   "rates": {
+    "fiveStar": 0.8,
+    "fourStar": 6.0,
+    "guarantee": 30,
+    "upGuaranteed": false,
+    "tenPullMinRarity": 4,
+    "text": "五星0.800%/综合3.419%, 至多30抽必得至少1个五星角色; 四星6.000%/综合10.973%; 三星灵子93.200%; 仅十连, 8纯粹忆痕/十连(-20%), 累计30抽后关闭, 计数独立"
+   },
+   "featured": [],
+   "sourceUrl": "https://azurpromilia.manjuu.com/home/news/detail/913156502976598016/",
+   "announcementUrl": null
+  },
+  "char-standard": {
+   "name": "恒常观测",
+   "category": 9,
+   "startAt": "2026-11-26 10:00",
+   "endAt": null,
+   "rates": {
+    "fiveStar": 0.8,
+    "fourStar": 6.0,
+    "guarantee": 90,
+    "softPity": "71-80:2;81-89:8",
+    "upGuaranteed": false,
+    "tenPullMinRarity": 4,
+    "text": "五星0.800%/综合1.716%; 四星6.000%/综合12.000%(50%四星角色/50%四星灵子); 三星93.200%; 首次累计50抽可自选1次常驻五星角色, 此后每累计200抽再获1次"
+   },
+   "featured": [],
+   "sourceUrl": "https://azurpromilia.manjuu.com/home/news/detail/912772234182004736/",
+   "announcementUrl": null
+  },
+  "soul-standard": {
+   "name": "恒序观测",
+   "category": 10,
+   "startAt": "2026-11-26 10:00",
+   "endAt": null,
+   "rates": {
+    "fiveStar": 1.2,
+    "fourStar": 6.0,
+    "guarantee": 80,
+    "softPity": "61-70:2;71-79:8",
+    "upGuaranteed": true,
+    "tenPullMinRarity": 4,
+    "text": "五星1.200%/综合2.141%; 四星6.000%/综合12.000%(50%四星角色/50%四星灵子); 三星92.800%"
+   },
+   "featured": [
+    "自选10个常驻五星灵子之一，出五星必为所选；当前选定：羽夜的思念"
+   ],
+   "sourceUrl": "https://azurpromilia.manjuu.com/home/news/detail/912785095612567552/",
+   "announcementUrl": null
+  }
+ }
+}
