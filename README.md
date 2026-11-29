@@ -15,7 +15,7 @@
 
 - [GitHub Releases](https://github.com/893312230/lsxy-gacha-export-tool/releases/latest)
   - Windows：单文件 `lsxy-gacha-export-0.5.0-win-x64.exe`
-  - Android：`lsxy-gacha-export-1.0.1-android.apk`
+  - Android：`lsxy-gacha-export-1.1.0-android.apk`（角色详情 / 灵子 / 奇波采集）
 - Windows 首次启动约 2~4 秒（单文件版需要解包）；Android 当前为内测签名。
 
 ## 界面预览
