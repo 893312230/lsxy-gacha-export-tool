@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lsxy_capture.dictionaries import DictionarySet, default_dict_dir
+from lsxy_capture.dictionaries import DictionarySet
 from lsxy_capture.model import Capture, Character, Chibo, Soul
 from lsxy_capture.normalize import collection_status, to_payload
 from lsxy_capture.ocr import ocr_image
