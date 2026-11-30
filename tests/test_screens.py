@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from lsxy_capture.screens.bag import parse_counts, parse_owned_count
+from lsxy_capture.screens.character import parse_skill_levels
 from lsxy_capture.screens.equipment import parse_equipment_page, parse_score, parse_stats
 from lsxy_capture.screens.exploration import parse_exploration
 from lsxy_capture.screens.profile import parse_date, parse_profile
@@ -111,6 +112,27 @@ def test_bag_counts():
     assert parse_owned_count(boxes, "chibos") == 12
 
 
+def test_skill_levels_accept_ocr_punctuation_at_small_resolution():
+    # 1280/1366 下 OCR 可能把「Lv.1」读成「Lv:1」「Lv,1」「Lv：1」，都应算有效技能等级。
+    boxes = [
+        box("Lv.1", 900, 1000),
+        box("Lv:1", 960, 1000),
+        box("Lv,1", 1020, 1000),
+        box("Lv：1", 1080, 1000),
+        box("Max", 1140, 1000),
+    ]
+    assert parse_skill_levels(boxes) == {"1": 1, "2": 1, "3": 1, "4": 1, "5": 10}
+
+
+def test_skill_levels_keep_two_digit_values_and_ignore_top_level():
+    boxes = [
+        box("12", 500, 100),
+        box("Lv.10", 900, 1000),
+        box("Lv.1", 960, 1000),
+    ]
+    assert parse_skill_levels(boxes) == {"1": 10, "2": 1}
+
+
 def test_exploration_panel_regions():
     boxes = [
         box("雾叶密林", 431, 93),
@@ -155,19 +177,19 @@ def test_equipment_enhancement_levels(dicts):
     assert result.armor == 0
 
 
-def test_equipment_empty_slots_are_zero(dicts):
-    # 实机：其余角色装备页 5 个空槽，没有任何 +N，但有「一键装备」按钮。
+def test_equipment_empty_slots_are_not_collected(dicts):
+    # 实机：其余角色装备页 5 个空槽，没有任何 +N；空槽不应写成 +0。
     boxes = [box("璐璐卡", 1600, 250), box("一键装备", 1382, 711)]
     result = parse_equipment_page(boxes, dicts)
-    assert result.weapon == 0
-    assert result.armor == 0
+    assert result.weapon is None
+    assert result.armor is None
 
 
-def test_equipment_partial_slot_defaults_to_zero(dicts):
+def test_equipment_partial_slot_keeps_empty_armor_none(dicts):
     boxes = [box("忒拉拉", 1600, 250), box("+3", 1155, 597), box("一键装备", 1382, 711)]
     result = parse_equipment_page(boxes, dicts)
     assert result.weapon == 3
-    assert result.armor == 0
+    assert result.armor is None
 
 
 def test_equipment_without_page_anchor_stays_unknown(dicts):

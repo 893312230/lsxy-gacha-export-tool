@@ -86,6 +86,12 @@ def _load_image(source: str | Path | bytes | bytearray | Any):
         image = Image.open(io.BytesIO(bytes(source)))
     elif isinstance(source, (str, Path)):
         image = Image.open(source)
+    elif hasattr(source, "shape") and hasattr(source, "dtype"):
+        # capture_win 返回 BGR ndarray（与 OpenCV 一致）。
+        array = source
+        if getattr(array, "ndim", 0) == 3 and array.shape[2] >= 3:
+            array = array[:, :, :3][:, :, ::-1]
+        image = Image.fromarray(array)
     else:
         return source
     return ImageOps.exif_transpose(image).convert("RGB")
@@ -101,6 +107,17 @@ def _finalize(boxes: list[Box]) -> list[Box]:
         cleaned.append({**box, "text": text, "raw": raw})
     cleaned.sort(key=lambda item: (item["y"], item["x"]))
     return cleaned
+
+
+def _merge_extra_crops(image, boxes: list[Box], screen: str, ocr) -> list[Box]:
+    for extra_region, extra_scale in layout.EXTRA_CROPS.get(screen, ()):
+        extra_prepared = layout.crop_region(image, extra_region, upscale=extra_scale)
+        if extra_prepared is None:
+            continue
+        extra_image, extra_rect, extra_factor = extra_prepared
+        extra_boxes = layout.map_back(ocr.recognize(extra_image), extra_rect, extra_factor)
+        boxes = layout.merge_boxes(boxes, extra_boxes, extra_rect)
+    return boxes
 
 
 def ocr_image(
@@ -126,14 +143,7 @@ def ocr_image(
         if prepared is not None:
             cropped, rect, scale = prepared
             boxes = layout.map_back(ocr.recognize(cropped), rect, scale)
-            for extra_region, extra_scale in layout.EXTRA_CROPS.get(screen, ()):
-                extra_prepared = layout.crop_region(image, extra_region, upscale=extra_scale)
-                if extra_prepared is None:
-                    continue
-                extra_image, extra_rect, extra_factor = extra_prepared
-                extra_boxes = layout.map_back(ocr.recognize(extra_image), extra_rect, extra_factor)
-                boxes = layout.merge_boxes(boxes, extra_boxes, extra_rect)
-            return _finalize(boxes)
+            return _finalize(_merge_extra_crops(image, boxes, screen, ocr))
 
     boxes = ocr.recognize(image)
     if use_crops and screen in layout.REGIONS:
@@ -142,6 +152,8 @@ def ocr_image(
             cropped, rect, scale = prepared
             extra = layout.map_back(ocr.recognize(cropped), rect, scale)
             boxes = layout.merge_boxes(boxes, extra, rect)
+    if use_crops and screen:
+        boxes = _merge_extra_crops(image, boxes, screen, ocr)
     return _finalize(boxes)
 
 

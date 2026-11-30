@@ -12,6 +12,7 @@ venv/
 build/
 dist/
 cache/
+.cache/
 
 # 历史协议/竞品研究代码，不随开源仓库分发
 legacy/

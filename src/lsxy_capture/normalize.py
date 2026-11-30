@@ -4,7 +4,7 @@
 - 已有字段：uid / nickname / avatarBid / explorationProgress /
   ownedCharacterBids / ownedChiboIds / ownedSoulIds / buildsByCharacterBid /
   gachaRecords；
-- 本轮新增：playerCreatedAt / playerPlayDays / 计数兜底 / builds[].equipScore /
+- 本轮新增：playerPlayDays / 计数兜底 / builds[].equipScore /
   builds[].level / builds[].skillLevels / soulBuildsById / explorations[]。
 未知字段会被现有 ``normalizePlayerProfilePayload`` 忽略，因此向后兼容。
 
@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from datetime import datetime
 from typing import Any
@@ -30,6 +31,17 @@ POOL_NAMES = {
     "soul-standard": "恒序观测",
 }
 DEFAULT_AVATAR_BID = "199001"
+
+DEFAULT_EXPORT_OPTIONS: dict[str, bool] = {
+    "profile": True,
+    "counts": True,
+    "exploration": True,
+    "characters": True,
+    "chibos": True,
+    "souls": True,
+    "gacha": True,
+}
+
 
 # 自制装备评分 v1：只依赖已采集的武器/防具强化等级，0~100。
 # 武器 +80 / 防具 +90 为当前版本上限（与小程序 equipmentFields 一致）。
@@ -96,23 +108,73 @@ def _ms(record: GachaRecord) -> int:
         return 0
 
 
-def _record_payload(record: GachaRecord, index: int) -> dict[str, Any]:
+def _record_payload(
+    record: GachaRecord,
+    index: int,
+    *,
+    batch_id: str = "",
+    batch_index: int = 0,
+    batch_size: int = 1,
+) -> dict[str, Any]:
     create_time = _ms(record)
+    pool_id = record.pool_id or "unknown"
+    item_key = record.item_id or record.item_name or "unknown"
+    batch = batch_id or f"ocr-{pool_id}-{create_time // 1000}-0"
+    dedupe = f"{pool_id}|{batch}|{batch_index}|{item_key}|{create_time}"
+    digest = hashlib.sha1(dedupe.encode("utf-8")).hexdigest()[:16]
     return {
-        "id": record.record_id or f"ocr_{create_time}_{index:04d}",
+        "id": f"lsxy-{digest}",
+        "dedupeKey": digest,
         "createTime": create_time,
-        "poolId": record.pool_id or "unknown",
+        "poolId": pool_id,
         "poolName": POOL_NAMES.get(record.pool_id, record.pool_id or "未知卡池"),
         "itemName": record.item_name or "未知",
         "itemId": record.item_id or "",
         "rarity": record.rarity,
         "isUp": bool(record.is_up),
         "count": 1,
+        "entryType": "pull",
+        "batchId": batch,
+        "batchIndex": batch_index,
+        "batchSize": batch_size,
     }
 
 
-def to_payload(capture: Capture) -> dict[str, Any]:
+def _records_payload(records: list[GachaRecord]) -> list[dict[str, Any]]:
+    """按卡池+分钟分组，10 条一批；与 Flutter/旧 PC 导出的 batch 字段对齐。"""
+    groups: dict[tuple[str, int], list[GachaRecord]] = {}
+    for record in records:
+        key = (record.pool_id or "unknown", _ms(record) // 60000)
+        groups.setdefault(key, []).append(record)
+    ordered = sorted(groups.items(), key=lambda item: max(_ms(record) for record in item[1]), reverse=True)
+    output: list[dict[str, Any]] = []
+    for (_pool, _minute), group in ordered:
+        group = sorted(group, key=_ms)
+        offset = 0
+        batch_no = 0
+        while offset < len(group):
+            remaining = len(group) - offset
+            size = 10 if remaining >= 10 else 1
+            chunk = group[offset : offset + size]
+            batch_id = f"ocr-{chunk[0].pool_id or 'unknown'}-{_ms(chunk[0]) // 1000}-{batch_no}"
+            for index, record in enumerate(chunk):
+                output.append(
+                    _record_payload(
+                        record,
+                        offset + index,
+                        batch_id=batch_id,
+                        batch_index=index if size > 1 else 0,
+                        batch_size=size,
+                    )
+                )
+            offset += size
+            batch_no += 1
+    return output
+
+
+def to_payload(capture: Capture, options: dict[str, Any] | None = None) -> dict[str, Any]:
     timestamp = int(time.time() * 1000)
+    opts = {**DEFAULT_EXPORT_OPTIONS, **(options or {})}
     payload: dict[str, Any] = {
         "uid": capture.player.uid,
         "nickname": capture.player.nickname or "星临者",
@@ -123,19 +185,19 @@ def to_payload(capture: Capture) -> dict[str, Any]:
         "exportedAt": timestamp,
     }
 
-    if capture.player.created_at:
-        payload["playerCreatedAt"] = capture.player.created_at
-    if capture.player.play_days is not None:
-        payload["playerPlayDays"] = capture.player.play_days
+    if opts.get("profile", True):
+        if capture.player.play_days is not None:
+            payload["playerPlayDays"] = capture.player.play_days
 
-    if capture.exploration.percent is not None:
-        payload["explorationProgress"] = capture.exploration.percent
-    if capture.exploration.regions:
-        payload["explorations"] = [region.to_dict() for region in capture.exploration.regions]
+    if opts.get("exploration", True):
+        if capture.exploration.percent is not None:
+            payload["explorationProgress"] = capture.exploration.percent
+        if capture.exploration.regions:
+            payload["explorations"] = [region.to_dict() for region in capture.exploration.regions]
 
     status = collection_status(capture)
 
-    if capture.characters and status["characters"]["complete"]:
+    if opts.get("characters", True) and capture.characters and status["characters"]["complete"]:
         payload["ownedCharacterBids"] = [character.bid for character in capture.characters if character.bid]
         builds: dict[str, dict[str, Any]] = {}
         for character in capture.characters:
@@ -164,15 +226,15 @@ def to_payload(capture: Capture) -> dict[str, Any]:
                 builds[character.bid] = build
         if builds:
             payload["buildsByCharacterBid"] = builds
-    if capture.counts.characters is not None:
+    if opts.get("counts", True) and capture.counts.characters is not None:
         payload["ownedCharacterCount"] = capture.counts.characters
 
-    if capture.chibos and status["chibos"]["complete"]:
+    if opts.get("chibos", True) and capture.chibos and status["chibos"]["complete"]:
         payload["ownedChiboIds"] = [chibo.config_id for chibo in capture.chibos if chibo.config_id]
-    if capture.counts.chibos is not None:
+    if opts.get("counts", True) and capture.counts.chibos is not None:
         payload["ownedChiboCount"] = capture.counts.chibos
 
-    if capture.souls and status["souls"]["complete"]:
+    if opts.get("souls", True) and capture.souls and status["souls"]["complete"]:
         payload["ownedSoulIds"] = [soul.id for soul in capture.souls if soul.id]
         soul_builds: dict[str, dict[str, Any]] = {}
         for soul in capture.souls:
@@ -187,13 +249,11 @@ def to_payload(capture: Capture) -> dict[str, Any]:
                 soul_builds[soul.id] = build
         if soul_builds:
             payload["soulBuildsById"] = soul_builds
-    if capture.counts.souls is not None:
+    if opts.get("counts", True) and capture.counts.souls is not None:
         payload["ownedSoulCount"] = capture.counts.souls
 
-    if capture.records:
-        payload["gachaRecords"] = [
-            _record_payload(record, index) for index, record in enumerate(capture.records)
-        ]
+    if opts.get("gacha", True) and capture.records:
+        payload["gachaRecords"] = _records_payload(capture.records)
         pools = enrich_pools(capture.pools or summarize_pools(capture.records))
         if pools:
             payload["gachaPools"] = [pool_payload(pool) for pool in pools]
@@ -205,8 +265,6 @@ def summary(payload: dict[str, Any]) -> list[str]:
     rows.append(f"UID: {payload.get('uid') or '未识别'}")
     if payload.get("nickname"):
         rows.append(f"昵称: {payload['nickname']}")
-    if payload.get("playerCreatedAt"):
-        rows.append(f"创号日期: {payload['playerCreatedAt']}")
     if "explorationProgress" in payload:
         rows.append(f"地图探索: {payload['explorationProgress']}%")
     if payload.get("explorations"):
@@ -240,6 +298,6 @@ def roster_notices(capture: Capture) -> list[str]:
             progress = str(info["known"])
         notices.append(
             f"{label}名录不完整（{progress}）：本次不会上传拥有列表/养成，"
-            f"避免覆盖小程序已有数据；补齐后可在「名录」页标记完整。"
+            f"避免用部分数据覆盖已有数据；补齐后可在「名录」页标记完整。"
         )
     return notices

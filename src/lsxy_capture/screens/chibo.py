@@ -66,21 +66,23 @@ def parse_chibo_panel(boxes: list[Box], dicts: DictionarySet) -> ChiboDetail:
         for box in boxes
         if box["x"] > width * 0.5
         and box["y"] < height * 0.35
+        and (level_box is None or box["y"] <= level_box["y"] + level_box["h"])
         and 2 <= len(box["text"].strip()) <= 16
         and not any(word in box["text"] for word in UI_TEXT_BLACKLIST)
+        and not box["text"].strip().replace(".", "").replace("%", "").isdigit()
         and (box.get("score") or 0) > 0.6
         and box is not level_box
     ]
     candidates.sort(key=lambda item: item["y"])
     for box in candidates:
-        text = box["text"].strip().strip("「」")
+        text = box["text"].strip().strip("「」★+☆ ")
         match = dicts.match("chibos", text)
         if match.entry and match.score >= 85:
             result.name = match.name
             result.config_id = match.id
             break
     if not result.name and candidates:
-        result.name = candidates[0]["text"].strip().strip("「」")
+        result.name = candidates[0]["text"].strip().strip("「」★+☆ ")
     if not result.config_id:
         result.low_confidence.append("chibo.name")
     return result

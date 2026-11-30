@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture()
 def window(qtbot):
-    settings = Settings(restore_draft=False, ocr_engine=os.environ.get("LSXY_TEST_OCR", "onnxocr"))
+    settings = Settings(restore_draft=False, ocr_engine=os.environ.get("LSXY_TEST_OCR", "onnxocr"), windowed_capture=False)
     widget = MainWindow(settings)
     qtbot.addWidget(widget)
     widget.show()
@@ -24,18 +24,27 @@ def window(qtbot):
 
 def test_window_pages(window):
     assert window.windowTitle() == "蓝色星原抽卡记录导出小工具"
-    assert set(window.pages) == {"overview", "profile", "equipment", "roster", "counts", "exploration", "gacha", "export"}
+    assert set(window.pages) == {"overview", "collect", "data", "export"}
+    assert set(window.subpages) == {"profile", "equipment", "roster", "counts", "exploration", "gacha"}
     window.go_page("export")
     assert window.stack.currentWidget() is window.pages["export"]
-    assert "校验" in window.pages["export"].errors.item(0).text() or window.pages["export"].errors.count() >= 0
+    window.go_page("profile")
+    assert window.stack.currentWidget() is window.pages["data"]
+
+
+def test_windowed_capture_option_is_visible_and_off_in_tests(window):
+    page = window.pages["collect"]
+    assert page.windowed.text() == "窗口化采集（固定 1600×900）"
+    assert page.windowed.isChecked() is False
+    assert "未启用" in page.windowed_status.text()
 
 
 def test_manual_profile_refreshes_ui(window):
     window.state.set_profile(uid="14598113254", nickname="非酋的眼泪")
     window.refresh_all()
-    assert window.pages["profile"].uid.text() == "14598113254"
-    assert window.pages["profile"].nickname.text() == "非酋的眼泪"
-    assert "✓" in window.nav_buttons["profile"].text()
+    assert window.subpages["profile"].uid.text() == "14598113254"
+    assert window.subpages["profile"].nickname.text() == "非酋的眼泪"
+    assert "%" in window.nav_buttons["overview"].text()
 
 
 def test_auto_parse_images_in_gui(window, qtbot):
@@ -57,7 +66,7 @@ def test_auto_parse_images_in_gui(window, qtbot):
 
 
 def test_roster_page_and_export_notices(window):
-    page = window.pages["roster"]
+    page = window.subpages["roster"]
     state = window.state
     state.capture.counts.characters = 2
     state.capture.counts.chibos = 1
@@ -92,11 +101,49 @@ def test_roster_page_and_export_notices(window):
     assert export.json.toPlainText().strip().startswith("{")
 
 
-def test_auto_dialog_constructs(window):
+def test_collect_page_initialization_and_sections(window):
     window.show_auto()
-    dialog = window._auto_dialog
-    assert dialog is not None
-    assert dialog.mode.count() == 4
-    assert dialog.mode.currentData() == "watch"
-    assert dialog.start_button.isEnabled()
-    dialog.close()
+    assert window.stack.currentWidget() is window.pages["collect"]
+    page = window.pages["collect"]
+    assert list(page.section_rows) == ["profile", "characters", "souls", "chibos", "gacha", "exploration"]
+    assert page.start_button.text() == "请先初始化"
+    assert page.start_button.isEnabled() is False
+    assert len(page.section_checks) == 6
+
+
+def test_locked_section_is_not_failure_and_can_manually_edit(window):
+    page = window.pages["collect"]
+    page._initialized = True
+    page._locked_sections = {"characters"}
+    page._update_section_rows()
+    row = page.section_rows["characters"]
+    assert row["pill"].text() == "未解锁 · 待开启"
+    assert "手动补录" in row["detail"].text()
+    assert row["edit"].isEnabled() and row["recollect"].isEnabled()
+    page._edit_section("characters")
+    assert window.stack.currentWidget() is window.pages["data"]
+    assert window.pages["data"].tabs.currentWidget() is window.subpages["equipment"]
+
+
+def test_shutdown_restores_unfinished_recollect(window):
+    page = window.pages["collect"]
+    state = window.state
+    state.upsert_soul(soul_id="soul-107002-132", name="暗中观察", level=1)
+    snapshot = state.section_snapshot("souls")
+    state.clear_section("souls")
+    assert not state.capture.souls
+    page._recollect_section = "souls"
+    page._recollect_snapshot = snapshot
+    page.shutdown()
+    assert [soul.id for soul in state.capture.souls] == ["soul-107002-132"]
+
+
+def test_export_page_has_preview_and_maintenance_tabs(window, qtbot):
+    window.go_page("export")
+    page = window.pages["export"]
+    labels = [page.tabs.tabText(index) for index in range(page.tabs.count())]
+    assert labels == ["导出设置", "结果预览", "结果维护"]
+    page.show_tab("preview")
+    assert page.tabs.currentIndex() == 1
+    page.show_tab("maintain")
+    assert page.tabs.currentIndex() == 2

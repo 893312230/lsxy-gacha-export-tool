@@ -83,3 +83,56 @@ def test_remove_and_clear():
     state.clear()
     assert state.capture.player.uid == ""
     assert state.images == []
+
+
+def test_export_options_and_override_roundtrip(tmp_path):
+    state = CaptureState()
+    state.set_profile(uid="14598113254", nickname="非酋的眼泪")
+    state.set_count("souls", 37)
+    state.set_export_option("gacha", False)
+    state.set_export_option("counts", False)
+    payload = state.payload()["payload"]
+    assert "ownedSoulCount" not in payload
+    assert "gachaRecords" not in payload
+
+    state.set_payload_override({"uid": "14598113254", "nickname": "手动昵称", "avatarBid": "199001"})
+    payload = state.payload()["payload"]
+    assert payload["nickname"] == "手动昵称"
+
+    draft = tmp_path / "draft.json"
+    state.save_draft(draft)
+    restored = CaptureState()
+    restored.load_draft(draft)
+    assert restored.export_options["gacha"] is False
+    assert restored.payload_override["nickname"] == "手动昵称"
+
+    restored.clear_payload_override()
+    assert restored.payload()["payload"]["nickname"] == "非酋的眼泪"
+
+
+def test_section_snapshot_and_restore_for_recollect():
+    state = CaptureState()
+    state.apply_parsed("profile", {"profile": {"uid": "123", "nickname": "旅人"}}, "p.png")
+    state.apply_parsed("character", {"characters": [{"bid": "108001", "name": "忒拉拉", "level": 12}]}, "c.png")
+    state.apply_parsed("souls", {"souls": [{"id": "soul-1", "name": "灵子", "level": 2}]}, "s.png")
+    state.apply_parsed("exploration", {"exploration": {"percent": 12.3, "regions": [{"mapId": "m", "name": "区域", "percent": 12.3}]}}, "e.png")
+    snap = state.section_snapshot("characters")
+    state.clear_section("characters")
+    assert state.capture.characters == []
+    assert state.capture.counts.characters is None
+    state.restore_section("characters", snap)
+    assert state.capture.characters[0].bid == "108001"
+    assert state.capture.characters[0].level == 12
+
+    snap = state.section_snapshot("exploration")
+    state.clear_section("exploration")
+    assert state.capture.exploration.percent is None
+    state.restore_section("exploration", snap)
+    assert state.capture.exploration.percent == 12.3
+    assert state.capture.exploration.regions[0].name == "区域"
+
+    snap = state.section_snapshot("profile")
+    state.clear_section("profile")
+    assert state.capture.player.uid == ""
+    state.restore_section("profile", snap)
+    assert state.capture.player.uid == "123"

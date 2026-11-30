@@ -71,6 +71,7 @@ def parse_soul_panel(boxes: list[Box], dicts: DictionarySet) -> SoulDetail:
         and box["y"] > anchor_y
         and 2 <= len(box["text"].strip()) <= 16
         and not any(word in box["text"] for word in UI_TEXT_BLACKLIST)
+        and not box["text"].strip().replace(".", "").replace("%", "").isdigit()
         and (box.get("score") or 0) > 0.6
     ]
     candidates.sort(key=lambda item: item["y"])

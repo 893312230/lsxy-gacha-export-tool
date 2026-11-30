@@ -92,6 +92,11 @@ QPushButton[variant="gold"] {{
     background: {GOLD};
     color: #ffffff;
 }}
+QPushButton[variant="danger"] {{
+    background: {ERROR};
+    color: #ffffff;
+}}
+QPushButton[variant="danger"]:hover {{ background: #d04a3c; }}
 QPushButton[variant="nav"] {{
     background: transparent;
     border: 0;
@@ -201,6 +206,58 @@ QMenu::item {{ padding: 6px 22px; border-radius: 5px; }}
 QMenu::item:selected {{ background: #dbe9f7; color: {TEXT}; }}
 QCheckBox {{ spacing: 6px; }}
 QSplitter::handle {{ background: {BORDER}; }}
+QFrame#DomainCard {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 12px;
+}}
+QFrame#DomainCard:hover {{
+    border-color: {ACCENT};
+    background: #fbfdff;
+}}
+QLabel#DomainTitle {{
+    font-size: 13px;
+    font-weight: 700;
+    color: {STEEL};
+}}
+QLabel#StatusPill {{
+    border-radius: 9px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+}}
+QLabel#StatusPill[variant="pill-ok"] {{ background: #e4f3ea; color: {OK}; }}
+QLabel#StatusPill[variant="pill-warn"] {{ background: #fbf0d8; color: {WARN}; }}
+QLabel#StatusPill[variant="pill-missing"] {{ background: #fbe7e3; color: {ERROR}; }}
+QLabel#StatusPill[variant="pill-info"] {{ background: {SURFACE_ALT}; color: {MUTED}; }}
+QFrame#EmptyCard {{
+    background: #fbfaf6;
+    border: 1px dashed {BORDER};
+    border-radius: 12px;
+}}
+QLabel#EmptyTitle {{
+    font-size: 15px;
+    font-weight: 700;
+    color: {TEXT};
+}}
+QFrame#IssueRow {{
+    background: {SURFACE};
+    border: 1px solid {BORDER};
+    border-radius: 9px;
+}}
+QFrame#IssueRow:hover {{ border-color: {ACCENT}; }}
+QLabel#IssueDot {{ font-size: 12px; }}
+QLabel#IssueDot[variant="missing"] {{ color: {ERROR}; }}
+QLabel#IssueDot[variant="warn"] {{ color: {WARN}; }}
+QLabel#IssueDot[variant="ok"] {{ color: {OK}; }}
+QLabel#IssueTitle {{ font-weight: 600; color: {TEXT}; }}
+QFrame#PlayerCard {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #ffffff, stop:1 #f2f7fb);
+    border: 1px solid {BORDER};
+    border-radius: 14px;
+}}
+QLabel#PlayerName {{ font-size: 22px; font-weight: 700; color: {STEEL}; }}
+QLabel#HeroHint {{ color: {MUTED}; }}
 QToolTip {{
     background: #fffdf6;
     color: {TEXT};

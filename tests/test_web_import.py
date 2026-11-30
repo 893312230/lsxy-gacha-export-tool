@@ -21,7 +21,7 @@ TINY_PNG = base64.b64encode(
 def test_index_served():
     response = client.get("/")
     assert response.status_code == 200
-    assert "星原工坊" in response.text
+    assert "玩家数据" in response.text
 
 
 def test_payload_endpoint():
@@ -48,7 +48,7 @@ def test_payload_endpoint():
     assert body["errors"] == []
     payload = body["payload"]
     assert payload["uid"] == "14598113254"
-    assert payload["playerCreatedAt"] == "2026-11-26"
+    assert "playerCreatedAt" not in payload
     assert payload["explorationProgress"] == 12.3
     assert payload["buildsByCharacterBid"]["108001"]["equipScore"] == 83
     assert payload["ownedChiboCount"] == 2

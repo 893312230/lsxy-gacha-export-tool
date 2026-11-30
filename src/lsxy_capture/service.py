@@ -320,9 +320,10 @@ def auto_parse_images(sources: Iterable[str | Path | bytes | bytearray | Any], c
     return merged
 
 
-def build_payload(capture: Capture) -> dict[str, Any]:
+def build_payload(capture: Capture, options: dict[str, Any] | None = None) -> dict[str, Any]:
     errors = capture.validate()
-    payload = to_payload(capture)
+    body = to_payload(capture, options)
+    payload = {"schemaVersion": "lsxy-player/v1", "kind": "playerProfile", **body}
     return {
         "payload": payload,
         "errors": errors,
@@ -332,11 +333,14 @@ def build_payload(capture: Capture) -> dict[str, Any]:
 
 
 def upload_capture(base_url: str, payload: dict[str, Any], token: str = "") -> dict[str, Any]:
-    body = {
-        "schemaVersion": "lsxy-player/v1",
-        "kind": "playerProfile",
-        **payload,
-    }
+    if payload.get("schemaVersion") == "lsxy-player/v1" and payload.get("kind") == "playerProfile":
+        body = payload
+    else:
+        body = {
+            "schemaVersion": "lsxy-player/v1",
+            "kind": "playerProfile",
+            **payload,
+        }
     return upload_player(base_url, body, token=token)
 
 

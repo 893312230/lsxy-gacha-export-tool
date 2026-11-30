@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
 from ..model import Capture, Character, Chibo, Exploration, GachaRecord, Region, Soul
-from ..normalize import enhancement_score
+from ..normalize import DEFAULT_EXPORT_OPTIONS, enhancement_score, summary
 from ..service import ImageResult, auto_parse_image, build_payload, parse_boxes
 from ..ocr import ocr_image
 
@@ -44,6 +45,16 @@ def _float(value: Any) -> float | None:
         return None
 
 
+SECTION_SCREENS = {
+    "profile": ("profile",),
+    "characters": ("character", "equipment"),
+    "souls": ("souls", "bag"),
+    "chibos": ("chibos",),
+    "gacha": ("gacha",),
+    "exploration": ("exploration",),
+}
+
+
 class CaptureState:
     def __init__(self) -> None:
         self.capture = Capture()
@@ -51,6 +62,8 @@ class CaptureState:
         self.images: list[ImageItem] = []
         self.warnings: list[str] = []
         self.record_pages: list[tuple[Any, ...]] = []
+        self.export_options: dict[str, bool] = dict(DEFAULT_EXPORT_OPTIONS)
+        self.payload_override: dict[str, Any] | None = None
 
     # ---- 识别结果 ----
     def add_parsed(
@@ -233,6 +246,87 @@ class CaptureState:
                     )
                 )
 
+    # ---- 单项重采快照 ----
+    def section_snapshot(self, section: str) -> dict[str, Any]:
+        """保存一个数据域及其截图，供重采失败时恢复。"""
+        capture = self.capture
+        data: dict[str, Any] = {"images": [], "record_pages": []}
+        screens = SECTION_SCREENS.get(section, ())
+        data["images"] = [copy.deepcopy(item) for item in self.images if item.screen in screens]
+        if section == "profile":
+            data["player"] = copy.deepcopy(capture.player)
+        elif section == "characters":
+            data["characters"] = copy.deepcopy(capture.characters)
+            data["count"] = capture.counts.characters
+            data["complete"] = capture.collections_complete.get("characters", False)
+        elif section == "chibos":
+            data["chibos"] = copy.deepcopy(capture.chibos)
+            data["count"] = capture.counts.chibos
+            data["complete"] = capture.collections_complete.get("chibos", False)
+        elif section == "souls":
+            data["souls"] = copy.deepcopy(capture.souls)
+            data["count"] = capture.counts.souls
+            data["complete"] = capture.collections_complete.get("souls", False)
+        elif section == "gacha":
+            data["records"] = copy.deepcopy(capture.records)
+            data["record_pages"] = list(self.record_pages)
+        elif section == "exploration":
+            data["exploration"] = copy.deepcopy(capture.exploration)
+        return data
+
+    def clear_section(self, section: str) -> None:
+        """清空一个数据域；调用方应先 section_snapshot，失败时 restore。"""
+        capture = self.capture
+        if section == "profile":
+            capture.player.uid = ""
+            capture.player.nickname = None
+            capture.player.created_at = None
+            capture.player.play_days = None
+        elif section == "characters":
+            capture.characters.clear()
+            capture.counts.characters = None
+            capture.collections_complete["characters"] = False
+        elif section == "chibos":
+            capture.chibos.clear()
+            capture.counts.chibos = None
+            capture.collections_complete["chibos"] = False
+        elif section == "souls":
+            capture.souls.clear()
+            capture.counts.souls = None
+            capture.collections_complete["souls"] = False
+        elif section == "gacha":
+            capture.records.clear()
+            self.record_pages.clear()
+        elif section == "exploration":
+            capture.exploration = Exploration()
+        screens = SECTION_SCREENS.get(section, ())
+        self.images = [item for item in self.images if item.screen not in screens]
+
+    def restore_section(self, section: str, data: dict[str, Any]) -> None:
+        capture = self.capture
+        if section == "profile" and "player" in data:
+            capture.player = data["player"]
+        elif section == "characters" and "characters" in data:
+            capture.characters = data["characters"]
+            capture.counts.characters = data.get("count")
+            capture.collections_complete["characters"] = bool(data.get("complete"))
+        elif section == "chibos" and "chibos" in data:
+            capture.chibos = data["chibos"]
+            capture.counts.chibos = data.get("count")
+            capture.collections_complete["chibos"] = bool(data.get("complete"))
+        elif section == "souls" and "souls" in data:
+            capture.souls = data["souls"]
+            capture.counts.souls = data.get("count")
+            capture.collections_complete["souls"] = bool(data.get("complete"))
+        elif section == "gacha" and "records" in data:
+            capture.records = data["records"]
+            self.record_pages = list(data.get("record_pages") or [])
+        elif section == "exploration" and "exploration" in data:
+            capture.exploration = data["exploration"]
+        screens = SECTION_SCREENS.get(section, ())
+        self.images = [item for item in self.images if item.screen not in screens]
+        self.images.extend(copy.deepcopy(data.get("images") or []))
+
     # ---- 人工复核 ----
     def apply_parsed(self, screen: str, result: dict[str, Any], path: str = "") -> None:
         """把一份解析结果并入状态（测试/导入 JSON 时用）。"""
@@ -246,6 +340,7 @@ class CaptureState:
         uid: str | None = None,
         nickname: str | None = None,
         created_at: str | None = None,
+        play_days: int | None = None,
     ) -> None:
         if uid is not None:
             self.capture.player.uid = uid.strip()
@@ -253,6 +348,8 @@ class CaptureState:
             self.capture.player.nickname = nickname.strip() or None
         if created_at is not None:
             self.capture.player.created_at = created_at.strip() or None
+        if play_days is not None:
+            self.capture.player.play_days = play_days
 
     def set_count(self, kind: str, value: int | None) -> None:
         if hasattr(self.capture.counts, kind):
@@ -275,7 +372,8 @@ class CaptureState:
         if bid:
             target = next((item for item in self.capture.characters if item.bid == bid), None)
         if target is None and name:
-            target = next((item for item in self.capture.characters if item.name == name and not item.bid), None)
+            # 同名行即使已有 BID 也合并，避免主角自定义名字在后续页重复入表。
+            target = next((item for item in self.capture.characters if item.name == name), None)
         if target is None and bid:
             # 装备页先以「未指定角色」入表，用户复核时再指定：复用那一行。
             target = next(
@@ -425,6 +523,46 @@ class CaptureState:
         if 0 <= index < len(self.capture.records):
             del self.capture.records[index]
 
+    def edit_record(self, record: GachaRecord, **fields: Any) -> None:
+        for key, value in fields.items():
+            if hasattr(record, key):
+                setattr(record, key, value)
+
+    def edit_character(self, character: Character, **fields: Any) -> None:
+        new_bid = str(fields.pop("bid", character.bid) or "")
+        new_name = str(fields.pop("name", character.name) or "")
+        for key, value in fields.items():
+            if hasattr(character, key):
+                setattr(character, key, value)
+        if "weapon" in fields or "armor" in fields or "equip_score" in fields:
+            if character.equip_score is None:
+                character.equip_score = enhancement_score(character.weapon, character.armor)
+        if new_bid and new_bid != character.bid:
+            self.set_character_bid(character, new_bid, new_name or character.name)
+        else:
+            if new_name:
+                character.name = new_name
+
+    def edit_soul(self, soul: Soul, **fields: Any) -> None:
+        for key, value in fields.items():
+            if hasattr(soul, key):
+                setattr(soul, key, value)
+
+    def edit_chibo(self, chibo: Chibo, **fields: Any) -> None:
+        for key, value in fields.items():
+            if hasattr(chibo, key):
+                setattr(chibo, key, value)
+
+    def set_export_option(self, key: str, value: bool) -> None:
+        if key in self.export_options:
+            self.export_options[key] = bool(value)
+
+    def set_payload_override(self, payload: dict[str, Any] | None) -> None:
+        self.payload_override = dict(payload) if payload else None
+
+    def clear_payload_override(self) -> None:
+        self.payload_override = None
+
     def clear_records(self) -> None:
         self.capture.records.clear()
         self.record_pages.clear()
@@ -435,6 +573,8 @@ class CaptureState:
         self.images.clear()
         self.warnings.clear()
         self.record_pages.clear()
+        self.export_options = dict(DEFAULT_EXPORT_OPTIONS)
+        self.payload_override = None
 
     # ---- 导出 ----
     def payload(self) -> dict[str, Any]:
@@ -444,7 +584,11 @@ class CaptureState:
         self.capture.provenance.low_confidence_fields = sorted(
             {warning for warning in self.warnings if "." in warning}
         )
-        return build_payload(self.capture)
+        result = build_payload(self.capture, self.export_options)
+        if self.payload_override is not None:
+            result["payload"] = dict(self.payload_override)
+            result["summary"] = summary(result["payload"])
+        return result
 
     def summary(self) -> list[str]:
         return self.payload().get("summary") or []
@@ -464,6 +608,8 @@ class CaptureState:
                 for item in self.images
             ],
             "recordPages": [list(page) for page in self.record_pages],
+            "exportOptions": dict(self.export_options),
+            "payloadOverride": self.payload_override,
         }
 
     def save_draft(self, path: str | Path) -> None:
@@ -485,3 +631,7 @@ class CaptureState:
         ]
         self.record_pages = [tuple(page) for page in data.get("recordPages") or []]
         self.warnings = [warning for item in self.images for warning in item.warnings]
+        options = data.get("exportOptions") or {}
+        self.export_options = {**DEFAULT_EXPORT_OPTIONS, **{key: bool(value) for key, value in options.items() if key in DEFAULT_EXPORT_OPTIONS}}
+        override = data.get("payloadOverride")
+        self.payload_override = dict(override) if isinstance(override, dict) else None

@@ -1,7 +1,8 @@
 """角色-装备页解析：角色名、武器/防具强化等级，可选的六维面板。
 
 M0 实机确认：当前 UI **没有「装备评分」**，只有武器/防具的 ``+N`` 强化等级；
-空装备槽没有 ``+N``，但页面右下有「一键装备」按钮，以此把空槽确定为 ``+0``。
+空装备槽没有 ``+N``，``+0`` 只代表已装备但未强化。空槽保持 ``None``，不采集、
+不导出，避免把未装备的槽位写成 +0。
 ``score`` 解析保留，供后续深度模式/旧截图兼容。
 """
 
@@ -35,8 +36,8 @@ UI_TEXT_BLACKLIST = (
     "等级",
     "突破",
 )
-# 「一键装备」只在角色-装备页出现；用它判断当前确实是装备页，
-# 这样空装备槽（页面上没有任何 +N）才能确定记为 +0，而不是误判成未采集。
+# 「一键装备」只在角色-装备页出现；用它确认当前确实是装备页。
+# 空槽没有 +N，保持 None；只有真实出现的 +N（含 +0）才记录为已装备。
 EQUIP_PAGE_ANCHORS = ("一键装备",)
 
 
@@ -129,12 +130,7 @@ def is_equipment_page(boxes: list[Box]) -> bool:
 def parse_equipment_page(boxes: list[Box], dicts: DictionarySet) -> EquipmentResult:
     result = EquipmentResult()
     result.weapon, result.armor = parse_plus_levels(boxes)
-    if is_equipment_page(boxes):
-        # 空槽没有任何 +N 文本，按未强化(+0)记录；有装备的角色仍有 +N 可解析。
-        if result.weapon is None:
-            result.weapon = 0
-        if result.armor is None:
-            result.armor = 0
+    # 空槽没有 +N，保持 None：未装备的装备不采集，也不写成 +0。
     name, bid, score = guess_character(boxes, dicts)
     result.character_name = name
     result.character_bid = bid

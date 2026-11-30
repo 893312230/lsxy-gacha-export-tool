@@ -16,7 +16,7 @@ from ..dictionaries import DictionarySet
 from ..ocr import Box, find_box
 from .equipment import parse_stats
 
-SKILL_RE = re.compile(r"^(?:Lv\.?\s*(\d{1,2})|MAX\.?)$", re.I)
+SKILL_RE = re.compile(r"^(?:Lv\s*[:：.,·]?\s*(\d{1,2})|MAX\.?)$", re.I)
 LEVEL_TOKEN_RE = re.compile(r"^(?:LV\.?\s*)?(\d{1,3})$", re.I)
 NUMERIC_RE = re.compile(r"^[\d\s./%+\-]+$")
 NUMBER_RE = re.compile(r"\d{1,3}")

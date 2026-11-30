@@ -1,4 +1,6 @@
-# 玩家资料上传 / 小程序对接标准（v1）
+# 玩家资料上传 / 小程序对接标准（v1，暂停使用）
+
+> 2026-11-29：Android 导入与小程序对接暂停；本文件仅作为历史契约备查，PC 端不再提供上传/取件码入口。
 
 > 目标：采集端（Windows / Android）把玩家资料 JSON 上传到中转服务，生成 12 位取件码；
 > 小程序取件、预览、确认导入后删除服务器副本。上传是**可选链路**，不替代本地 JSON 导入。
@@ -27,8 +29,7 @@
   "uid": "10000000001",
   "nickname": "星临者",
   "avatarBid": "199001",
-  "playerCreatedAt": "2026-11-26",   // 可选，YYYY-MM-DD
-  "playerPlayDays": 2,               // 可选
+  "playerPlayDays": 2,               // 可选；playerCreatedAt 自 0.8.2 起不再采集/导出
 
   "ownedCharacterBids": ["199001", "108001", "108002"],
   "ownedCharacterCount": 7,          // 可选
@@ -63,7 +64,7 @@
 | `uid` | string | 是 | 5~20 位数字 |
 | `nickname` | string | 否 | ≤32 字，默认「星临者」 |
 | `avatarBid` | string | 否 | ≤32 字符，默认 `199001` |
-| `playerCreatedAt` | string/null | 否 | `YYYY-MM-DD` |
+| `playerCreatedAt` | string/null | 否 | 旧字段，仅兼容历史数据；0.8.2 起 PC 工具不再生成 |
 | `playerPlayDays` | int/null | 否 | 0~100000 |
 | `ownedCharacterBids` | string[] | 否 | ≤500，去重，`[A-Za-z0-9_-]` |
 | `ownedChiboIds` | string[] | 否 | ≤1000，去重，奇波图鉴 ID |
@@ -88,6 +89,14 @@
 | `explorations[].missionsDone/Total` | int/null | 否 | 0~100000 |
 
 服务端会**丢弃未知字段**（包括误传的 `gachaRecords`/`gachaPools`）；抽卡请走独立上传。
+
+### 中转只回传「实际提供」的数据域
+
+小程序把「字段存在」当作整段替换。中转 `sanitize_player_payload` 只输出请求里实际提供的
+`ownedCharacterBids` / `ownedChiboIds` / `ownedSoulIds` / `buildsByCharacterBid` /
+`soulBuildsById` / `explorations`；未提供的域在 claim 结果里**缺席**，不会补空数组，
+因此只上传名片/计数不会清空小程序已有列表。显式传入空数组/空对象仍会保留（用于用户主动清空）。
+`explorationProgress` 也会透传，不再被丢弃。
 
 ### 名录完整性
 

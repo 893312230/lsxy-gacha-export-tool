@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import json
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDateEdit,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -22,9 +20,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSpinBox,
     QTabWidget,
@@ -38,8 +34,15 @@ from ..model import GachaRecord, Region
 from ..normalize import collection_status, enhancement_score
 from ..service import character_options, chibo_options, soul_options
 from . import theme
+from .editors import (
+    CharacterEditDialog,
+    ChiboEditDialog,
+    GachaRecordEditDialog,
+    RegionEditDialog,
+    SoulEditDialog,
+)
 from .state import CaptureState
-from .widgets import DropArea, ImageStrip, QrCard, StatCard
+from .widgets import ImageStrip
 
 IMAGE_FILTER = "图片 (*.png *.jpg *.jpeg *.webp *.bmp)"
 SCREEN_LABELS = {
@@ -117,10 +120,13 @@ def _table(columns: list[str]) -> QTableWidget:
     table = QTableWidget(0, len(columns))
     table.setHorizontalHeaderLabels(columns)
     table.verticalHeader().setVisible(False)
+    table.verticalHeader().setDefaultSectionSize(38)
     table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     table.setAlternatingRowColors(True)
+    table.setShowGrid(False)
     table.horizontalHeader().setStretchLastSection(True)
+    table.horizontalHeader().setDefaultSectionSize(110)
     return table
 
 
@@ -132,118 +138,6 @@ class Page(QWidget):
 
     def refresh(self) -> None:  # pragma: no cover - GUI 回调
         pass
-
-
-class OverviewPage(Page):
-    def __init__(self, state: CaptureState, window: Any) -> None:
-        super().__init__(state, window)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        body = QWidget()
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(4, 4, 4, 4)
-        layout.setSpacing(12)
-
-        title = QLabel("概览")
-        title.setObjectName("PageTitle")
-        hint = QLabel("把游戏截图拖进来（可多选），工具会自动判断名片 / 装备 / 角色详情 / 数量 / 灵子 / 奇波 / 探索 / 抽卡并分流识别。")
-        hint.setObjectName("PageHint")
-        hint.setWordWrap(True)
-        layout.addWidget(title)
-        layout.addWidget(hint)
-
-        self.drop = DropArea("拖入截图开始", "支持 PNG / JPG；也可以点击这里选择文件。所有识别都在本机完成。")
-        self.drop.filesDropped.connect(lambda paths: self.window.run_parse(paths, mode="auto"))
-        self.drop.clicked.connect(self._pick)
-        layout.addWidget(self.drop)
-
-        buttons = QHBoxLayout()
-        pick = QPushButton("选择截图")
-        pick.clicked.connect(self._pick)
-        auto = QPushButton("智能识别")
-        auto.clicked.connect(lambda: self.window.run_parse(self._paths(), mode="auto"))
-        refresh = QPushButton("重新识别全部")
-        refresh.setProperty("variant", "ghost")
-        refresh.clicked.connect(self.window.reparse_all)
-        clean = QPushButton("清空全部")
-        clean.setProperty("variant", "ghost")
-        clean.clicked.connect(self._clear)
-        buttons.addWidget(pick)
-        buttons.addWidget(auto)
-        buttons.addWidget(refresh)
-        buttons.addStretch(1)
-        buttons.addWidget(clean)
-        layout.addLayout(buttons)
-
-        stats = QHBoxLayout()
-        self.stat_uid = StatCard("UID")
-        self.stat_chars = StatCard("角色")
-        self.stat_chibos = StatCard("奇波")
-        self.stat_souls = StatCard("灵子")
-        self.stat_explore = StatCard("探索")
-        self.stat_gacha = StatCard("抽卡记录")
-        for card in (self.stat_uid, self.stat_chars, self.stat_chibos, self.stat_souls, self.stat_explore, self.stat_gacha):
-            stats.addWidget(card)
-        layout.addLayout(stats)
-
-        self.table = _table(["文件", "识别界面", "置信度", "提示"])
-        self.table.setMinimumHeight(220)
-        self.table.doubleClicked.connect(self._preview_selected)
-        layout.addWidget(self.table, 1)
-
-        actions = QHBoxLayout()
-        preview = QPushButton("预览选中")
-        preview.setProperty("variant", "ghost")
-        preview.clicked.connect(self._preview_selected)
-        export = QPushButton("去导出")
-        export.clicked.connect(lambda: self.window.go_page("export"))
-        actions.addWidget(preview)
-        actions.addStretch(1)
-        actions.addWidget(export)
-        layout.addLayout(actions)
-
-        outer.addWidget(_scrollable(body))
-
-    def _pick(self) -> None:
-        paths, _ = QFileDialog.getOpenFileNames(self, "选择游戏截图", self.window.settings.last_dir, IMAGE_FILTER)
-        if paths:
-            self.window.settings.last_dir = str(Path(paths[0]).parent)
-            self.window.settings.save()
-            self.window.run_parse(paths, mode="auto")
-
-    def _paths(self) -> list[str]:
-        return [item.path for item in self.state.images if Path(item.path).is_file()]
-
-    def _clear(self) -> None:
-        if QMessageBox.question(self, "清空", "确定清空当前所有识别结果与截图记录？") == QMessageBox.StandardButton.Yes:
-            self.state.clear()
-            self.window.refresh_all()
-
-    def _preview_selected(self) -> None:
-        row = self.table.currentRow()
-        if 0 <= row < len(self.state.images):
-            self.window.preview_image(self.state.images[row].path)
-
-    def refresh(self) -> None:
-        capture = self.state.capture
-        self.stat_uid.set_value(capture.player.uid or None)
-        self.stat_chars.set_value(len(capture.characters) or capture.counts.characters)
-        self.stat_chibos.set_value(capture.counts.chibos)
-        self.stat_souls.set_value(capture.counts.souls)
-        self.stat_explore.set_value(f"{capture.exploration.percent}%" if capture.exploration.percent is not None else None)
-        self.stat_gacha.set_value(len(capture.records))
-        self.table.setRowCount(len(self.state.images))
-        for row, item in enumerate(self.state.images):
-            confidence = f"{item.confidence:.2f}" if item.screen else "—"
-            values = [Path(item.path).name, SCREEN_LABELS.get(item.screen or "", item.screen or ("名片?" if item.hint == "profile" else "未识别")), confidence, "；".join(item.warnings)]
-            for column, value in enumerate(values):
-                cell = QTableWidgetItem(value)
-                if column == 3 and value:
-                    cell.setForeground(QColor(theme.WARN))
-                elif value in ('—', '未识别'):
-                    cell.setForeground(QColor(theme.MUTED))
-                self.table.setItem(row, column, cell)
-        self.table.resizeColumnsToContents()
 
 
 class ProfilePage(Page):
@@ -264,16 +158,12 @@ class ProfilePage(Page):
         self.uid.setPlaceholderText("如 10000000001")
         self.nickname = QLineEdit()
         self.nickname.setPlaceholderText("如 非酋的眼泪")
-        self.created = QLineEdit()
-        self.created.setPlaceholderText("YYYY-MM-DD（未解锁可留空）")
         row = QFormLayout()
         row.addRow("UID", self.uid)
         row.addRow("昵称", self.nickname)
-        row.addRow("创号日期", self.created)
         form.addLayout(row)
         self.uid.editingFinished.connect(self._save)
         self.nickname.editingFinished.connect(self._save)
-        self.created.editingFinished.connect(self._save)
 
         buttons = QHBoxLayout()
         pick = QPushButton("选择名片截图识别")
@@ -310,30 +200,19 @@ class ProfilePage(Page):
         self.window.run_parse(paths, mode="single", screen="profile")
 
     def _save(self) -> None:
-        created = self.created.text().strip()
-        if created:
-            try:
-                date.fromisoformat(created)
-            except ValueError:
-                self.window.toast("创号日期格式应为 YYYY-MM-DD")
-                return
         self.state.set_profile(
             uid=self.uid.text().strip(),
             nickname=self.nickname.text().strip(),
-            created_at=created,
         )
         self.window.refresh_all(except_page=self)
 
     def refresh(self) -> None:
         player = self.state.capture.player
-        for widget, value in ((self.uid, player.uid), (self.nickname, player.nickname), (self.created, player.created_at)):
+        for widget, value in ((self.uid, player.uid), (self.nickname, player.nickname)):
             widget.blockSignals(True)
             widget.setText(value or "")
             widget.blockSignals(False)
-        missing = []
-        if not player.created_at:
-            missing.append("创号日期（页面未解锁可留空）")
-        self.status.setText("低置信字段：" + "、".join(missing) if missing else "信息完整")
+        self.status.setText("信息已就绪" if player.uid else "建议补填 UID")
         self.strip.set_images([item for item in self.state.images if item.screen in ("profile", None)])
 
 
@@ -370,6 +249,7 @@ class EquipmentPage(Page):
 
         self.table = _table(["角色", "武器 +N", "防具 +N", "养成评分", "来源"])
         self.table.setMinimumHeight(320)
+        self.table.doubleClicked.connect(self._edit_row)
         layout.addWidget(self.table, 1)
 
         strip_box, strip_layout = _card("装备截图")
@@ -389,6 +269,16 @@ class EquipmentPage(Page):
         if 0 <= row < len(self.state.capture.characters):
             self.state.remove_character_at(row)
             self.window.refresh_all(except_page=self)
+
+    def _edit_row(self) -> None:
+        row = self.table.currentRow()
+        characters = self.state.capture.characters
+        if not (0 <= row < len(characters)):
+            return
+        dialog = CharacterEditDialog(self.state, characters[row], self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+            self.window.toast("角色已更新")
 
     def _assign(self, row: int, label: str) -> None:
         if row >= len(self.state.capture.characters):
@@ -414,6 +304,7 @@ class EquipmentPage(Page):
     def refresh(self) -> None:
         characters = self.state.capture.characters
         self.table.blockSignals(True)
+        self.table.setRowCount(0)
         self.table.setRowCount(len(characters))
         for row, character in enumerate(characters):
             combo = QComboBox()
@@ -453,10 +344,10 @@ class EquipmentPage(Page):
 
 
 class RosterPage(Page):
-    """角色 / 奇波 / 灵子名录：补齐小程序需要的拥有与养成数据。
+    """角色 / 奇波 / 灵子名录：补齐导出需要的拥有与养成数据。
 
-    小程序导入时，拥有列表和养成数据都是「整段替换」。所以这里必须让用户确认
-    名录是否收齐；不完整时导出会跳过对应数据域，避免清空小程序已有记录。
+    拥有列表和养成数据在导出时是整段输出，所以这里让用户确认名录是否收齐；
+    不完整时导出会跳过对应数据域，避免用部分数据覆盖已有记录。
     """
 
     def __init__(self, state: CaptureState, window: Any) -> None:
@@ -480,8 +371,8 @@ class RosterPage(Page):
         title = QLabel("角色 / 奇波 / 灵子名录")
         title.setObjectName("PageTitle")
         hint = QLabel(
-            "补充小程序需要的拥有与养成数据。角色详情页可识别等级与 5 个技能；"
-            "灵子/奇波页各识别当前选中项。名录收齐后再勾选「完整」，导出才会覆盖小程序的拥有列表。"
+            "补充导出需要的拥有与养成数据。角色详情页可识别等级与 5 个技能；"
+            "灵子/奇波页各识别当前选中项。名录收齐后再勾选「完整」，导出才会包含拥有列表。"
         )
         hint.setObjectName("PageHint")
         hint.setWordWrap(True)
@@ -530,9 +421,10 @@ class RosterPage(Page):
 
         self.char_table = _table(["角色（可指定）", "识别名", "等级", "技能", "武器", "防具", "操作"])
         self.char_table.setMinimumHeight(300)
+        self.char_table.doubleClicked.connect(self._edit_character_row)
         layout.addWidget(self.char_table, 1)
 
-        self.char_complete = QCheckBox("角色名录已完整（允许覆盖小程序拥有角色与养成）")
+        self.char_complete = QCheckBox("角色名录已完整（允许导出拥有角色与养成）")
         self.char_complete.toggled.connect(lambda value: self._set_complete("characters", value))
         layout.addWidget(self.char_complete)
         return page
@@ -570,9 +462,10 @@ class RosterPage(Page):
 
         self.chibo_table = _table(["奇波（可指定）", "识别名", "ID", "等级", "操作"])
         self.chibo_table.setMinimumHeight(260)
+        self.chibo_table.doubleClicked.connect(self._edit_chibo_row)
         layout.addWidget(self.chibo_table, 1)
 
-        self.chibo_complete = QCheckBox("奇波名录已完整（允许覆盖小程序拥有奇波）")
+        self.chibo_complete = QCheckBox("奇波名录已完整（允许导出拥有奇波）")
         self.chibo_complete.toggled.connect(lambda value: self._set_complete("chibos", value))
         layout.addWidget(self.chibo_complete)
         return page
@@ -614,9 +507,10 @@ class RosterPage(Page):
 
         self.soul_table = _table(["灵子（可指定）", "识别名", "ID", "等级", "进阶", "操作"])
         self.soul_table.setMinimumHeight(260)
+        self.soul_table.doubleClicked.connect(self._edit_soul_row)
         layout.addWidget(self.soul_table, 1)
 
-        self.soul_complete = QCheckBox("灵子名录已完整（允许覆盖小程序拥有灵子与养成）")
+        self.soul_complete = QCheckBox("灵子名录已完整（允许导出拥有灵子与养成）")
         self.soul_complete.toggled.connect(lambda value: self._set_complete("souls", value))
         layout.addWidget(self.soul_complete)
         return page
@@ -690,6 +584,33 @@ class RosterPage(Page):
         getattr(self.state.capture, kind).clear()
         self.window.refresh_all(except_page=self)
 
+    def _edit_character_row(self) -> None:
+        row = self.char_table.currentRow()
+        characters = self.state.capture.characters
+        if not (0 <= row < len(characters)):
+            return
+        dialog = CharacterEditDialog(self.state, characters[row], self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+
+    def _edit_chibo_row(self) -> None:
+        row = self.chibo_table.currentRow()
+        chibos = self.state.capture.chibos
+        if not (0 <= row < len(chibos)):
+            return
+        dialog = ChiboEditDialog(self.state, chibos[row], self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+
+    def _edit_soul_row(self) -> None:
+        row = self.soul_table.currentRow()
+        souls = self.state.capture.souls
+        if not (0 <= row < len(souls)):
+            return
+        dialog = SoulEditDialog(self.state, souls[row], self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+
     # ---- 刷新 ----
     def refresh(self) -> None:
         status = collection_status(self.state.capture)
@@ -719,14 +640,15 @@ class RosterPage(Page):
         if not info["rows"]:
             return f"未采集{label}。"
         if info["complete"]:
-            return f"{label} {progress} · 名录完整，导出时会覆盖小程序已有{label}。"
+            return f"{label} {progress} · 名录完整，导出时会包含{label}拥有/养成。"
         return (
-            f"{label} {progress} · 未收齐，导出时不会上传{label}拥有/养成，避免覆盖小程序已有数据。"
+            f"{label} {progress} · 未收齐，导出时不会包含{label}拥有/养成。"
         )
 
     def _refresh_characters(self, info: dict[str, Any]) -> None:
         characters = self.state.capture.characters
         self.char_status.setText(self._status_text("角色", info))
+        self.char_table.setRowCount(0)
         self.char_table.setRowCount(len(characters))
         for row, character in enumerate(characters):
             combo = _search_combo(list(self._char_labels))
@@ -752,11 +674,12 @@ class RosterPage(Page):
         self.char_table.resizeColumnsToContents()
         self.char_table.horizontalHeader().setStretchLastSection(False)
         self.char_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.char_table.setColumnWidth(6, 80)
+        self.char_table.setColumnWidth(6, 88)
 
     def _refresh_chibos(self, info: dict[str, Any]) -> None:
         chibos = self.state.capture.chibos
         self.chibo_status.setText(self._status_text("奇波", info))
+        self.chibo_table.setRowCount(0)
         self.chibo_table.setRowCount(len(chibos))
         for row, chibo in enumerate(chibos):
             combo = _search_combo(list(self._chibo_labels))
@@ -777,11 +700,12 @@ class RosterPage(Page):
         self.chibo_table.resizeColumnsToContents()
         self.chibo_table.horizontalHeader().setStretchLastSection(False)
         self.chibo_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.chibo_table.setColumnWidth(4, 80)
+        self.chibo_table.setColumnWidth(4, 88)
 
     def _refresh_souls(self, info: dict[str, Any]) -> None:
         souls = self.state.capture.souls
         self.soul_status.setText(self._status_text("灵子", info))
+        self.soul_table.setRowCount(0)
         self.soul_table.setRowCount(len(souls))
         for row, soul in enumerate(souls):
             combo = _search_combo(list(self._soul_labels))
@@ -803,7 +727,7 @@ class RosterPage(Page):
         self.soul_table.resizeColumnsToContents()
         self.soul_table.horizontalHeader().setStretchLastSection(False)
         self.soul_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.soul_table.setColumnWidth(5, 80)
+        self.soul_table.setColumnWidth(5, 88)
 
 
 class CountsPage(Page):
@@ -928,6 +852,7 @@ class ExplorationPage(Page):
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.table.itemChanged.connect(self._regions_changed)
+        self.table.doubleClicked.connect(self._edit_region)
         table_layout.addWidget(self.table)
         buttons = QHBoxLayout()
         add = QPushButton("添加区域")
@@ -993,6 +918,20 @@ class ExplorationPage(Page):
         self.state.set_exploration(percent=self.state.capture.exploration.percent, level=self.state.capture.exploration.level, regions=self._collect_regions())
         self.window.refresh_all(except_page=self)
 
+    def _edit_region(self) -> None:
+        row = self.table.currentRow()
+        regions = self.state.capture.exploration.regions
+        if not (0 <= row < len(regions)):
+            return
+        dialog = RegionEditDialog(regions[row], self)
+        if dialog.exec():
+            self.state.set_exploration(
+                percent=self.state.capture.exploration.percent,
+                level=self.state.capture.exploration.level,
+                regions=regions,
+            )
+            self.window.refresh_all(except_page=self)
+
     def refresh(self) -> None:
         exploration = self.state.capture.exploration
         self.percent.blockSignals(True)
@@ -1039,6 +978,9 @@ class GachaPage(Page):
         buttons = QHBoxLayout()
         pick = QPushButton("添加抽卡截图")
         pick.clicked.connect(self._pick)
+        add = QPushButton("手动补一条")
+        add.setProperty("variant", "ghost")
+        add.clicked.connect(self._add_record)
         clear = QPushButton("清空记录")
         clear.setProperty("variant", "ghost")
         clear.clicked.connect(self._clear)
@@ -1047,6 +989,7 @@ class GachaPage(Page):
             self.filter.addItem(label)
         self.filter.currentIndexChanged.connect(lambda _index: self.refresh())
         buttons.addWidget(pick)
+        buttons.addWidget(add)
         buttons.addWidget(clear)
         buttons.addStretch(1)
         buttons.addWidget(QLabel("卡池"))
@@ -1059,6 +1002,7 @@ class GachaPage(Page):
 
         self.table = _table(["时间", "类型", "名称", "稀有度", "卡池", "操作"])
         self.table.setMinimumHeight(360)
+        self.table.doubleClicked.connect(self._edit_record_row)
         layout.addWidget(self.table, 1)
 
         strip_box, strip_layout = _card("抽卡截图")
@@ -1087,10 +1031,42 @@ class GachaPage(Page):
             return
         self.window.refresh_all(except_page=self)
 
-    def refresh(self) -> None:
+    def _visible_records(self) -> list[GachaRecord]:
         pool_id = self.POOLS[self.filter.currentIndex()][1]
         records = [record for record in self.state.capture.records if pool_id is None or record.pool_id == pool_id]
         records.sort(key=lambda record: record.gacha_time, reverse=True)
+        return records
+
+    def _add_record(self) -> None:
+        pool_id = self.POOLS[self.filter.currentIndex()][1] or "xianding"
+        record = GachaRecord(
+            gacha_time=datetime.now().strftime("%Y-%m-%dT%H:%M+08:00"),
+            pool_id=pool_id,
+            item_type=1,
+            item_id="",
+            rarity=3,
+            item_name="",
+        )
+        self.state.add_record(record)
+        dialog = GachaRecordEditDialog(self.state, record, self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+        else:
+            self.state.remove_record(len(self.state.capture.records) - 1)
+            self.refresh()
+
+    def _edit_record_row(self) -> None:
+        row = self.table.currentRow()
+        records = self._visible_records()
+        if not (0 <= row < len(records)):
+            return
+        dialog = GachaRecordEditDialog(self.state, records[row], self)
+        if dialog.exec():
+            self.window.refresh_all(except_page=self)
+
+    def refresh(self) -> None:
+        records = self._visible_records()
+        self.table.setRowCount(0)
         self.table.setRowCount(len(records))
         for row, record in enumerate(records):
             pool_name = next((label for label, pid in self.POOLS if pid == record.pool_id), record.pool_id)
@@ -1108,172 +1084,15 @@ class GachaPage(Page):
                 self.table.setItem(row, column, cell)
             delete = QPushButton("删除")
             delete.setProperty("variant", "ghost")
+            delete.setFixedHeight(26)
             delete.clicked.connect(lambda _=False, r=record: self._delete(r))
             self.table.setCellWidget(row, 5, delete)
         self.table.resizeColumnsToContents()
+        self.table.horizontalHeader().setStretchLastSection(False)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.setColumnWidth(0, 150)
+        self.table.setColumnWidth(5, 88)
         five = sum(1 for record in self.state.capture.records if record.rarity == 5)
         pools = len({record.pool_id for record in self.state.capture.records})
         self.summary.setText(f"共 {len(self.state.capture.records)} 条 · {pools} 个卡池 · 五星 {five} 个")
         self.strip.set_images([item for item in self.state.images if item.screen == "gacha"])
-
-
-class ExportPage(Page):
-    def __init__(self, state: CaptureState, window: Any) -> None:
-        super().__init__(state, window)
-        self._payload: dict[str, Any] | None = None
-        self._relay_initialized = False
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        body = QWidget()
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(4, 4, 4, 4)
-        layout.setSpacing(12)
-        title = QLabel("导出")
-        title.setObjectName("PageTitle")
-        hint = QLabel("检查校验结果后，可复制 / 保存 JSON，或上传中转生成取件码，再在小程序导入。")
-        hint.setObjectName("PageHint")
-        hint.setWordWrap(True)
-        layout.addWidget(title)
-        layout.addWidget(hint)
-
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        left = QVBoxLayout()
-        left.setSpacing(10)
-        validate_box, validate_layout = _card("校验")
-        self.errors = QListWidget()
-        self.errors.setMaximumHeight(120)
-        validate_layout.addWidget(self.errors)
-        self.summary = QLabel()
-        self.summary.setObjectName("Muted")
-        self.summary.setWordWrap(True)
-        validate_layout.addWidget(self.summary)
-        left.addWidget(validate_box)
-
-        json_box, json_layout = _card("导入 JSON")
-        self.json = QPlainTextEdit()
-        self.json.setReadOnly(True)
-        self.json.setMinimumHeight(260)
-        json_layout.addWidget(self.json)
-        buttons = QHBoxLayout()
-        build = QPushButton("生成 / 刷新")
-        build.clicked.connect(self.build)
-        copy = QPushButton("复制 JSON")
-        copy.setProperty("variant", "ghost")
-        copy.clicked.connect(self._copy)
-        save = QPushButton("保存文件")
-        save.setProperty("variant", "ghost")
-        save.clicked.connect(self._save)
-        buttons.addWidget(build)
-        buttons.addWidget(copy)
-        buttons.addWidget(save)
-        buttons.addStretch(1)
-        json_layout.addLayout(buttons)
-        left.addWidget(json_box, 1)
-        row.addLayout(left, 3)
-
-        right = QVBoxLayout()
-        right.setSpacing(10)
-        relay_box, relay_layout = _card("中转取件码（可选）", "取件码只传玩家资料；抽卡记录请用 JSON 文件/剪贴板导入，或用手机端生成抽卡取件码。")
-        self.relay_url = QLineEdit()
-        self.relay_token = QLineEdit()
-        self.relay_token.setEchoMode(QLineEdit.EchoMode.Password)
-        relay_layout.addWidget(QLabel("中转地址"))
-        relay_layout.addWidget(self.relay_url)
-        relay_layout.addWidget(QLabel("上传 Token（没有可留空）"))
-        relay_layout.addWidget(self.relay_token)
-        self.relay_button = QPushButton("上传并生成取件码")
-        self.relay_button.clicked.connect(self._upload)
-        relay_layout.addWidget(self.relay_button)
-        self.relay_code = QLabel()
-        self.relay_code.setObjectName("Gold")
-        self.relay_code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        relay_layout.addWidget(self.relay_code)
-        self.relay_copy = QPushButton("复制取件码")
-        self.relay_copy.setProperty("variant", "ghost")
-        self.relay_copy.clicked.connect(self._copy_code)
-        self.relay_copy.hide()
-        relay_layout.addWidget(self.relay_copy)
-        self._code = ""
-        right.addWidget(relay_box)
-        self.qr = QrCard()
-        right.addWidget(self.qr)
-        right.addStretch(1)
-        row.addLayout(right, 2)
-        layout.addLayout(row, 1)
-        outer.addWidget(_scrollable(body))
-
-    def build(self) -> None:
-        result = self.state.payload()
-        self._payload = result.get("payload")
-        self.errors.clear()
-        for error in result.get("errors") or []:
-            self.errors.addItem("✗ " + error)
-        for warning in self.state.warnings[:12]:
-            self.errors.addItem("! " + warning)
-        for notice in result.get("notices") or []:
-            self.errors.addItem("! " + notice)
-        if not self.errors.count():
-            self.errors.addItem("✓ 校验通过，可复制到小程序导入页")
-        self.summary.setText(" · ".join(result.get("summary") or []))
-        self.json.setPlainText(json.dumps(self._payload, ensure_ascii=False, indent=2))
-        if not self._relay_initialized:
-            self.relay_url.setText(self.window.settings.relay_url)
-            self.relay_token.setText(self.window.settings.relay_token)
-            self._relay_initialized = True
-
-    def refresh(self) -> None:
-        self.build()
-
-    def _copy(self) -> None:
-        from PySide6.QtWidgets import QApplication
-
-        QApplication.clipboard().setText(self.json.toPlainText())
-        self.window.toast("JSON 已复制")
-
-    def _save(self) -> None:
-        if not self._payload:
-            self.build()
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "保存导入 JSON",
-            str(Path(self.window.settings.last_dir or str(Path.home())) / "xingyuan-import.json"),
-            "JSON (*.json)",
-        )
-        if path:
-            Path(path).write_text(self.json.toPlainText(), encoding="utf-8")
-            self.window.toast(f"已保存到 {path}")
-
-    def _upload(self) -> None:
-        if not self._payload:
-            self.build()
-        url = self.relay_url.text().strip()
-        token = self.relay_token.text().strip()
-        if not url:
-            self.window.toast("请填写中转地址")
-            return
-        self.window.settings.relay_url = url
-        self.window.settings.relay_token = token
-        self.window.settings.save()
-        self.relay_button.setEnabled(False)
-        self.relay_code.setText("正在上传…")
-        self.window.upload_payload(self._payload, url, token, self._upload_done)
-
-    def _upload_done(self, result: dict[str, Any] | None, error: str | None) -> None:
-        self.relay_button.setEnabled(True)
-        if error:
-            self.relay_code.setText(f"上传失败：{error}")
-            self.relay_copy.hide()
-            return
-        code = (result or {}).get("code", "")
-        self._code = code
-        self.relay_code.setText(f"取件码：{code}")
-        self.relay_copy.show()
-        self.window.toast("上传成功，在小程序导入页输入取件码")
-
-    def _copy_code(self) -> None:
-        from PySide6.QtWidgets import QApplication
-
-        if self._code:
-            QApplication.clipboard().setText(self._code)
-            self.window.toast("取件码已复制")

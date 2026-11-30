@@ -40,7 +40,7 @@
 </head>
 <body>
   <h1>蓝色星原抽卡记录导出小工具</h1>
-  <div class="sub">手机选截图上传到电脑，本机识别后生成小程序「星原工坊」导入 JSON。不上传第三方服务器。</div>
+  <div class="sub">手机选截图上传到电脑，本机识别后生成玩家数据 JSON。不上传第三方服务器。</div>
 
   <div class="card">
     <h2>采集结果</h2>
@@ -48,7 +48,6 @@
     <div id="warnings" class="warn"></div>
     <label class="uid">UID（自动识别失败时手填）<input id="uidInput" inputmode="numeric" placeholder="如 10000000001" /></label>
     <label class="uid">昵称（识别不到时手填）<input id="nickInput" placeholder="如 非酋的眼泪" /></label>
-    <label class="uid">创号日期<input id="createdInput" type="date" /></label>
     <div class="row" style="margin-top:8px">
       <label class="uid">角色<input id="countCharacters" type="number" min="0" placeholder="数量" style="width:90px" /></label>
       <label class="uid">奇波<input id="countChibos" type="number" min="0" placeholder="数量" style="width:90px" /></label>
@@ -86,7 +85,7 @@
 
   <div class="card">
     <h2>1. 名片 / 个人信息</h2>
-    <p>含 UID 与「创号日期」。选 1 张即可。</p>
+    <p>含 UID / 昵称。选 1 张即可。</p>
     <div class="row">
       <label class="pick">选择截图<input type="file" accept="image/*" data-screen="profile" multiple /></label>
       <button class="ghost" data-action="profile" disabled>上传识别</button>
@@ -150,18 +149,6 @@
       <button class="ghost" id="downloadBtn">下载文件</button>
     </div>
     <div class="status" id="resultStatus"></div>
-  </div>
-
-  <div class="card hidden" id="relayCard">
-    <h2>上传并生成取件码（可选）</h2>
-    <p>把当前导入 JSON 临时上传到中转服务，小程序输入 12 位取件码导入；默认 15 分钟后过期。</p>
-    <label class="uid">中转地址<input id="relayUrl" placeholder="https://relay.example.com" /></label>
-    <label class="uid">上传 Token（可选）<input id="relayToken" type="password" /></label>
-    <div class="row" style="margin-top:8px">
-      <button class="ghost" id="relayBtn" disabled>上传并生成取件码</button>
-      <button class="ghost hidden" id="relayCopyBtn">复制取件码</button>
-    </div>
-    <div class="status" id="relayStatus"></div>
   </div>
 
   <div class="bar">
@@ -283,7 +270,7 @@
 
     function mergeResult(result) {
       if (result.profile) {
-        for (const key of ['uid', 'nickname', 'createdAt', 'playDays']) {
+        for (const key of ['uid', 'nickname', 'playDays']) {
           if (result.profile[key] != null) capture.player[key] = result.profile[key];
         }
       }
@@ -350,13 +337,6 @@
       });
     }
 
-    const createdInput = document.getElementById('createdInput');
-    createdInput.addEventListener('change', () => {
-      if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(createdInput.value)) capture.player.createdAt = createdInput.value;
-      else delete capture.player.createdAt;
-      render();
-    });
-
     function levelInput(character, key) {
       const input = document.createElement('input');
       input.type = 'number';
@@ -419,7 +399,6 @@
       const lines = [
         `UID：${uid || '未识别'}`,
         nickname ? `昵称：${nickname}` : '',
-        capture.player.createdAt ? `创号日期：${capture.player.createdAt}` : '',
         capture.player.playDays != null ? `降临天数：${capture.player.playDays}` : '',
         capture.exploration.percent != null ? `地图探索：${capture.exploration.percent}%` : '',
         capture.exploration.regions && capture.exploration.regions.length ? `探索区域：${capture.exploration.regions.length} 个` : '',
@@ -430,7 +409,6 @@
       ].filter(Boolean);
       document.getElementById('summary').textContent = lines.join('\n');
       document.getElementById('warnings').textContent = [...warnings].slice(0, 8).join('\n');
-      if (capture.player.createdAt && createdInput.value !== capture.player.createdAt) createdInput.value = capture.player.createdAt;
       if (capture.player.uid && uidInput.value !== capture.player.uid) uidInput.value = capture.player.uid;
       if (capture.player.nickname && nickInput.value !== capture.player.nickname) nickInput.value = capture.player.nickname;
       for (const [kind, input] of Object.entries(countInputs)) {
@@ -450,7 +428,6 @@
     nickInput.addEventListener('input', render);
 
     let lastPayload = null;
-    let lastRelayCode = '';
     document.getElementById('buildBtn').addEventListener('click', async () => {
       const uid = uidInput.value.trim() || capture.player.uid;
       const nickname = nickInput.value.trim() || capture.player.nickname;
@@ -467,52 +444,10 @@
       if (!response.ok) { alert(`生成失败：HTTP ${response.status}`); return; }
       const result = await response.json();
       lastPayload = result.payload;
-      lastRelayCode = '';
       document.getElementById('resultCard').classList.remove('hidden');
-      document.getElementById('relayCard').classList.remove('hidden');
-      document.getElementById('relayBtn').disabled = false;
-      document.getElementById('relayCopyBtn').classList.add('hidden');
-      document.getElementById('relayStatus').textContent = '';
       document.getElementById('result').value = JSON.stringify(result.payload, null, 2);
       document.getElementById('resultStatus').textContent = (result.errors && result.errors.length)
-        ? `校验提示：${result.errors.join('；')}` : '校验通过，可复制到小程序导入页';
-    });
-
-    document.getElementById('relayBtn').addEventListener('click', async () => {
-      if (!lastPayload) return;
-      const button = document.getElementById('relayBtn');
-      const status = document.getElementById('relayStatus');
-      const baseUrl = document.getElementById('relayUrl').value.trim();
-      const token = document.getElementById('relayToken').value.trim();
-      if (!baseUrl) { status.textContent = '请先填写中转地址'; status.className = 'status warn'; return; }
-      button.disabled = true;
-      status.textContent = '正在上传…';
-      status.className = 'status';
-      try {
-        const response = await apiFetch('/api/relay/upload-player', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ baseUrl, token, payload: lastPayload })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
-        lastRelayCode = data.code;
-        const expires = data.expiresAt ? new Date(data.expiresAt).toLocaleString() : '';
-        status.textContent = `取件码：${data.code}${expires ? `（有效期至 ${expires}）` : ''}`;
-        status.className = 'status ok';
-        document.getElementById('relayCopyBtn').classList.remove('hidden');
-      } catch (error) {
-        status.textContent = `上传失败：${error.message}`;
-        status.className = 'status warn';
-      } finally {
-        button.disabled = false;
-      }
-    });
-
-    document.getElementById('relayCopyBtn').addEventListener('click', async () => {
-      if (!lastRelayCode) return;
-      await navigator.clipboard.writeText(lastRelayCode);
-      document.getElementById('relayStatus').textContent = '取件码已复制';
+        ? `校验提示：${result.errors.join('；')}` : '校验通过，可复制或下载 JSON';
     });
 
     document.getElementById('copyBtn').addEventListener('click', async () => {

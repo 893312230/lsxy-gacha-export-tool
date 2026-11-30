@@ -99,11 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("XingyuanGongfang")
     apply_theme(app)
 
-    lock = QLockFile(str(app_data_dir() / "app.lock"))
-    lock.setStaleLockTime(0)
-    if not lock.tryLock(200):
-        QMessageBox.information(None, APP_NAME, "程序已经在运行。\n请查看任务栏中的窗口。")
-        return 0
+    lock = None
+    if "--no-lock" not in args:
+        # 以管理员重启时新进程带 --no-lock，避免旧进程尚未退出导致单实例锁冲突。
+        lock = QLockFile(str(app_data_dir() / "app.lock"))
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(200):
+            QMessageBox.information(None, APP_NAME, "程序已经在运行。\n请查看任务栏中的窗口。")
+            return 0
 
     def _excepthook(exc_type, exc, tb) -> None:
         log.error("未捕获异常: %s", "".join(traceback.format_exception(exc_type, exc, tb)))

@@ -9,6 +9,7 @@ from lsxy_capture.auto import (
     CHANGE_THRESHOLD,
     CHIBO_GRID,
     CHARACTER_AVATARS,
+    DEFAULT_LAYOUT,
     SOUL_GRID,
     frame_signature,
     scaled_points,
@@ -45,8 +46,153 @@ def test_scaled_points_keeps_inside_points():
 
 def test_grid_sizes():
     assert len(SOUL_GRID) == 45
-    assert len(CHIBO_GRID) == 30
+    assert len(CHIBO_GRID) == 24
     assert len({(round(x, 4), round(y, 4)) for x, y in SOUL_GRID}) == 45
+
+
+def test_character_avatars_cover_eight_visible_slots():
+    assert len(CHARACTER_AVATARS) == 8
+    assert all(0 < y < 1 for _x, y in CHARACTER_AVATARS)
+    # 奇波第 5 行会落到最底部排序菜单，安全区必须挡住。
+    assert DEFAULT_LAYOUT.in_safe_zone("chibos", (0.5, 0.5))
+    assert not DEFAULT_LAYOUT.in_safe_zone("chibos", (0.5, 0.9))
+
+
+def test_runner_safe_click_skips_danger_zone(tmp_path):
+    from lsxy_capture.auto_runner import SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    assert runner._safe_click("chibos", (0.5, 0.9)) is False
+    assert any("越界" in item for item in runner.warnings)
+
+
+def test_run_all_orchestrates_sections_and_counts(tmp_path, monkeypatch):
+    from lsxy_capture.auto_runner import RunItem, SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    calls: list[str] = []
+    captured: list[tuple[str, dict]] = []
+    monkeypatch.setattr(runner, "_ensure_in_game", lambda: True)
+    monkeypatch.setattr(runner, "_ensure_main", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_capture_profile", lambda: calls.append("profile"))
+    monkeypatch.setattr(runner, "_open_characters", lambda: calls.append("characters"))
+    monkeypatch.setattr(runner, "_open_souls", lambda: calls.append("souls"))
+    monkeypatch.setattr(runner, "_open_chibos", lambda: calls.append("chibos"))
+    monkeypatch.setattr(runner, "_open_gacha", lambda: calls.append("gacha"))
+    monkeypatch.setattr(runner, "_capture_map", lambda: calls.append("map"))
+    monkeypatch.setattr(runner, "_finish", lambda mode, **extra: {"mode": mode, "count": len(runner.items), **extra})
+    monkeypatch.setattr(runner, "on_capture", lambda path, screen, result, boxes, warnings: captured.append((screen, result)))
+    runner.items.extend(
+        [
+            RunItem("character", "108001", "忒拉拉", "", level=12),
+            RunItem("character", "108001", "忒拉拉", "", level=12),
+            RunItem("chibo", "500023", "苗鸡", "", level=7),
+            RunItem("soul", "soul-1", "暗中观察", "", level=1),
+        ]
+    )
+    result = runner.run_all()
+    assert calls == ["profile", "characters", "souls", "chibos", "gacha", "map"]
+    assert result["mode"] == "all"
+    assert ("counts", {"counts": {"characters": 1, "chibos": 1}}) in captured
+
+
+def test_run_all_continues_after_section_failure(tmp_path, monkeypatch):
+    from lsxy_capture.auto_runner import SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    calls: list[str] = []
+    monkeypatch.setattr(runner, "_ensure_in_game", lambda: True)
+    monkeypatch.setattr(runner, "_ensure_main", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_capture_profile", lambda: calls.append("profile"))
+    monkeypatch.setattr(runner, "_open_characters", lambda: (_ for _ in ()).throw(RuntimeError("角色页失败")))
+    monkeypatch.setattr(runner, "_open_souls", lambda: calls.append("souls"))
+    monkeypatch.setattr(runner, "_open_chibos", lambda: calls.append("chibos"))
+    monkeypatch.setattr(runner, "_open_gacha", lambda: calls.append("gacha"))
+    monkeypatch.setattr(runner, "_capture_map", lambda: calls.append("map"))
+    monkeypatch.setattr(runner, "_finish", lambda mode, **extra: {"mode": mode, **extra})
+    result = runner.run_all()
+    assert result["mode"] == "all"
+    assert calls == ["profile", "souls", "chibos", "gacha", "map"]
+    assert any("角色页失败" in item for item in runner.warnings)
+
+
+def test_run_all_respects_selected_sections_and_locked(tmp_path, monkeypatch):
+    from lsxy_capture.auto_runner import SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+    from lsxy_capture.game_session import FeatureLocked
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    calls: list[str] = []
+    statuses: list[tuple[str, str]] = []
+    monkeypatch.setattr(runner, "_ensure_in_game", lambda: True)
+    monkeypatch.setattr(runner, "_ensure_main", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_capture_profile", lambda: calls.append("profile"))
+    monkeypatch.setattr(runner, "_open_characters", lambda: (_ for _ in ()).throw(FeatureLocked("characters")))
+    monkeypatch.setattr(runner, "_open_souls", lambda: calls.append("souls"))
+    monkeypatch.setattr(runner, "_finish", lambda mode, **extra: {"mode": mode, **extra})
+    runner.on_section_status = lambda section, status: statuses.append((section, status))
+    result = runner.run_all(sections=["profile", "characters", "souls"])
+    assert calls == ["profile", "souls"]
+    assert result["lockedSections"] == ["characters"]
+    assert ("characters", "locked") in statuses
+    assert ("souls", "ok") in statuses
+
+
+def test_run_section_only_runs_one_domain(tmp_path, monkeypatch):
+    from lsxy_capture.auto_runner import SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    calls: list[str] = []
+    monkeypatch.setattr(runner, "_ensure_in_game", lambda: True)
+    monkeypatch.setattr(runner, "_ensure_main", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_open_souls", lambda: calls.append("souls"))
+    monkeypatch.setattr(runner, "_finish", lambda mode, **extra: {"mode": mode, **extra})
+    result = runner.run_section("souls")
+    assert calls == ["souls"]
+    assert result["mode"] == "section-souls"
+
+
+def test_profile_and_exploration_count_as_captured_items(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from lsxy_capture.auto_runner import SequenceRunner
+    from lsxy_capture.capture_win import WindowInfo
+
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1600, 900), True, (0, 0, 1600, 900))
+    runner = SequenceRunner(window, tmp_path)
+    monkeypatch.setattr(runner, "_ensure_menu", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_ensure_in_game", lambda: True)
+    monkeypatch.setattr(runner, "_ensure_main", lambda *args, **kwargs: True)
+    monkeypatch.setattr(runner, "_nav_texts", lambda tag: (set(), tmp_path / "shot.png"))
+    monkeypatch.setattr(runner, "_wait_text", lambda *args, **kwargs: (True, tmp_path / "map.png"))
+    monkeypatch.setattr(runner, "_assert_unlocked", lambda section: None)
+    monkeypatch.setattr("lsxy_capture.auto_runner.press_key", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        runner,
+        "_parse",
+        lambda path, screen, **kwargs: SimpleNamespace(
+            result={"player": {"uid": "1"}} if screen == "profile" else {"exploration": {"percent": 1}},
+            warnings=[],
+            boxes=[],
+        ),
+    )
+    captured: list[str] = []
+    monkeypatch.setattr(runner, "on_capture", lambda path, screen, result, boxes, warnings: captured.append(screen))
+
+    runner._capture_profile()
+    runner._capture_map()
+
+    assert captured == ["profile", "exploration"]
+    assert runner.count == 2
 
 
 def test_auto_parse_uses_crop_for_character_detail():
@@ -65,58 +211,12 @@ def test_auto_parse_uses_crop_for_character_detail():
     assert result.boxes
 
 
-def test_character_sequence_emits_details_and_equipment(tmp_path, monkeypatch):
-    from unittest.mock import patch
-
-    import numpy as np
-
-    from lsxy_capture.service import ImageResult
+def test_auto_sequence_task_constructs(tmp_path):
+    from lsxy_capture.capture_win import WindowInfo
     from lsxy_capture.ui.auto_dialog import AutoSequenceTask
 
-    class FakeWindow:
-        width = 1616
-        height = 939
-
-    names = ["星临者", "忒拉拉", "璐璐卡"]
-    state = {"detail": 0}
-
-    def fake_parse(path, character_name=None):
-        if character_name is not None:
-            return ImageResult(
-                path=str(path),
-                screen="equipment",
-                confidence=1.0,
-                result={"characters": [{"bid": "", "name": character_name, "weapon": 0, "armor": 0}]},
-            )
-        index = min(state["detail"], len(names) - 1)
-        state["detail"] += 1
-        return ImageResult(
-            path=str(path),
-            screen="character",
-            confidence=1.0,
-            result={
-                "characters": [
-                    {
-                        "bid": "199001" if index == 0 else f"10800{index}",
-                        "name": names[index],
-                        "level": 12,
-                        "skillLevels": {"1": 1},
-                    }
-                ]
-            },
-        )
-
-    task = AutoSequenceTask(FakeWindow(), tmp_path, "characters")
-    captured = []
-    task.signals.captured.connect(lambda *args: captured.append(args))
-    with patch("lsxy_capture.ui.auto_dialog.capture_window", return_value=np.zeros((10, 10, 3), dtype=np.uint8)), \
-         patch("lsxy_capture.ui.auto_dialog.save_png", return_value=tmp_path / "x.png"), \
-         patch("lsxy_capture.ui.auto_dialog.auto_parse_image", side_effect=fake_parse), \
-         patch("lsxy_capture.ui.auto_dialog.click_at", return_value=None):
-        task._characters()
-    screens = [item[1] for item in captured]
-    assert screens
-    assert screens[0] == "character"
-    assert "equipment" in screens
-    equipment = next(item for item in captured if item[1] == "equipment")
-    assert equipment[2]["characters"][0]["bid"]
+    window = WindowInfo(1, "AzurPromilia", "UnityWndClass", 1, (0, 0, 1616, 939), True, (8, 31, 1608, 931))
+    task = AutoSequenceTask(window, tmp_path, "characters")
+    assert task.mode == "characters"
+    task.cancel()
+    assert task._stop.is_set()

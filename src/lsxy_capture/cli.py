@@ -109,7 +109,7 @@ def cmd_self_test(args: argparse.Namespace) -> int:
     for kind in ("characters", "chibos", "souls", "equipments"):
         print(f"  {kind:12s} {dicts.count(kind):5d}")
     print(f"  anchors      {len(dicts.anchors):5d}")
-    expected = ("创号日期", "装备评分", "探索度", "探索等级", "探索记录")
+    expected = ("装备评分", "探索度", "探索等级", "探索记录")
     missing = [word for word in expected if not dicts.find_anchor(word)]
     if missing:
         print("缺少 UI 锚点: " + ", ".join(missing))
@@ -266,7 +266,7 @@ def cmd_guided(args: argparse.Namespace) -> int:
             if not repeat:
                 return
 
-    capture_step("profile", "profile", "请打开「名片/个人信息」页（UID、创号日期、昵称）")
+    capture_step("profile", "profile", "请打开「名片/个人信息」页（UID、昵称）")
     capture_step("equipment", "equipment", "请打开「角色详情 → 装备」页（逐个角色）", repeat=True)
     capture_step("chibos", "bag", "请打开「奇波图鉴/盒子」，让拥有数量可见")
     capture_step("souls", "bag", "请打开「灵子图鉴/背包」，让拥有数量可见")

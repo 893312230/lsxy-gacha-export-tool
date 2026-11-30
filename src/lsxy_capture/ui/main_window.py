@@ -24,37 +24,36 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
+from ..health import data_health
 from ..ocr_engines import get_engine
 from . import theme
-from .auto_dialog import AutoDialog
+from .collect_page import CollectPage
 from .capture_dialog import CaptureDialog
+from .data_page import DataPage
+from .export_page import ExportPage
+from .help_dialog import HelpDialog
+from .overview_page import OverviewPage
 from .pages import (
     CountsPage,
     EquipmentPage,
     ExplorationPage,
-    ExportPage,
     GachaPage,
-    OverviewPage,
     ProfilePage,
     RosterPage,
 )
 from .phone_dialog import PhoneUploadDialog
-from .settings import APP_NAME, APP_VERSION, MINIPROGRAM_NAME, Settings, app_data_dir, asset_path
+from .settings import APP_NAME, APP_VERSION, Settings, app_data_dir, asset_path
 from .settings_dialog import SettingsDialog
 from .state import CaptureState
-from .widgets import PreviewDialog, QrCard
-from .workers import ParseTask, ParsedImage, UploadTask
+from .widgets import PreviewDialog
+from .workers import ParseTask, ParsedImage
 
 log = logging.getLogger(__name__)
 
 NAV = [
     ("overview", "概览"),
-    ("profile", "名片"),
-    ("equipment", "装备"),
-    ("roster", "名录"),
-    ("counts", "数量"),
-    ("exploration", "探索"),
-    ("gacha", "抽卡"),
+    ("collect", "采集"),
+    ("data", "我的数据"),
     ("export", "导出"),
 ]
 
@@ -68,7 +67,6 @@ class MainWindow(QMainWindow):
         self._task: ParseTask | None = None
         self._previews: list[PreviewDialog] = []
         self._phone_dialog: PhoneUploadDialog | None = None
-        self._auto_dialog: AutoDialog | None = None
         self._draft_path = app_data_dir() / "draft.json"
         self._dirty = False
 
@@ -119,7 +117,7 @@ class MainWindow(QMainWindow):
         title_box.setSpacing(0)
         title = QLabel(APP_NAME)
         title.setObjectName("AppTitle")
-        subtitle = QLabel(f"本地 OCR · 自动截图 · 生成「{MINIPROGRAM_NAME}」导入 JSON")
+        subtitle = QLabel("本地 OCR · 自动截图 · 导出玩家数据 JSON")
         subtitle.setObjectName("AppSubtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -127,19 +125,12 @@ class MainWindow(QMainWindow):
         top_layout.addLayout(title_box)
         top_layout.addStretch(1)
 
-        auto_button = QPushButton("自动采集")
-        auto_button.clicked.connect(self.show_auto)
-        qr_button = QPushButton("小程序码")
-        qr_button.setProperty("variant", "ghost")
-        qr_button.clicked.connect(self.show_qr)
         settings_button = QPushButton("设置")
         settings_button.setProperty("variant", "ghost")
         settings_button.clicked.connect(self.show_settings)
         help_button = QPushButton("帮助")
         help_button.setProperty("variant", "ghost")
         help_button.clicked.connect(self.show_help)
-        top_layout.addWidget(auto_button)
-        top_layout.addWidget(qr_button)
         top_layout.addWidget(settings_button)
         top_layout.addWidget(help_button)
         outer.addWidget(top)
@@ -164,7 +155,7 @@ class MainWindow(QMainWindow):
             side_layout.addWidget(button)
             self.nav_buttons[key] = button
         side_layout.addStretch(1)
-        status_note = QLabel("识别结果可逐项复核\n导出 JSON 或上传取件码")
+        status_note = QLabel("识别结果可逐项复核\n导出 JSON 到本机")
         status_note.setObjectName("Muted")
         status_note.setStyleSheet("padding: 12px 16px; font-size: 12px;")
         side_layout.addWidget(status_note)
@@ -172,14 +163,18 @@ class MainWindow(QMainWindow):
         self.sidebar = sidebar
 
         self.stack = QStackedWidget()
-        self.pages: dict[str, QWidget] = {
-            "overview": OverviewPage(self.state, self),
+        self.subpages: dict[str, QWidget] = {
             "profile": ProfilePage(self.state, self),
             "equipment": EquipmentPage(self.state, self),
             "roster": RosterPage(self.state, self),
             "counts": CountsPage(self.state, self),
             "exploration": ExplorationPage(self.state, self),
             "gacha": GachaPage(self.state, self),
+        }
+        self.pages: dict[str, QWidget] = {
+            "overview": OverviewPage(self.state, self),
+            "collect": CollectPage(self.state, self),
+            "data": DataPage(self.state, self, self.subpages),
             "export": ExportPage(self.state, self),
         }
         for key, _ in NAV:
@@ -230,7 +225,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(quit_action)
 
         capture_menu = menu.addMenu("采集")
-        auto_action = QAction("自动采集…", self)
+        auto_action = QAction("打开采集页…", self)
         auto_action.triggered.connect(self.show_auto)
         capture_menu.addAction(auto_action)
         capture_action = QAction("截取游戏窗口…", self)
@@ -244,12 +239,33 @@ class MainWindow(QMainWindow):
         help_action = QAction("使用说明", self)
         help_action.triggered.connect(self.show_help)
         help_menu.addAction(help_action)
-        qr_action = QAction("小程序码", self)
-        qr_action.triggered.connect(self.show_qr)
-        help_menu.addAction(qr_action)
         about_action = QAction("关于", self)
         about_action.triggered.connect(self.show_about)
         help_menu.addAction(about_action)
+
+        export_menu = menu.addMenu("导出")
+        preview_action = QAction("结果预览", self)
+        preview_action.setShortcut("Ctrl+Shift+P")
+        preview_action.triggered.connect(lambda: self._show_export_tab("preview"))
+        export_menu.addAction(preview_action)
+        maintain_action = QAction("结果维护", self)
+        maintain_action.setShortcut("Ctrl+Shift+M")
+        maintain_action.triggered.connect(lambda: self._show_export_tab("maintain"))
+        export_menu.addAction(maintain_action)
+        restore_action = QAction("恢复自动生成", self)
+        restore_action.triggered.connect(self._restore_export)
+        export_menu.addAction(restore_action)
+
+        view_menu = menu.addMenu("视图")
+        for index, (key, label) in enumerate(NAV):
+            action = QAction(label, self)
+            action.setShortcut(f"Ctrl+{index + 1}")
+            action.triggered.connect(lambda _=False, k=key: self.go_page(k))
+            view_menu.addAction(action)
+        refresh_action = QAction("刷新所有数据", self)
+        refresh_action.setShortcut("F5")
+        refresh_action.triggered.connect(lambda: self.refresh_all())
+        view_menu.addAction(refresh_action)
 
     # ---- OCR 环境 ----
     def _apply_ocr_env(self) -> None:
@@ -263,6 +279,12 @@ class MainWindow(QMainWindow):
 
     # ---- 导航 ----
     def go_page(self, key: str) -> None:
+        if key in self.subpages:
+            self.stack.setCurrentWidget(self.pages["data"])
+            self.pages["data"].show_tab(key)
+            for name, button in self.nav_buttons.items():
+                button.setChecked(name == "data")
+            return
         if key not in self.pages:
             return
         self.stack.setCurrentWidget(self.pages[key])
@@ -344,9 +366,11 @@ class MainWindow(QMainWindow):
 
     # ---- 刷新 ----
     def refresh_all(self, except_page: QWidget | None = None) -> None:
-        for page in self.pages.values():
-            if page is except_page:
+        seen: set[int] = set()
+        for page in [*self.pages.values(), *self.subpages.values()]:
+            if page is except_page or id(page) in seen:
                 continue
+            seen.add(id(page))
             page.refresh()
         self._update_nav()
         self._dirty = True
@@ -369,17 +393,16 @@ class MainWindow(QMainWindow):
 
     def _update_nav(self) -> None:
         capture = self.state.capture
+        health = data_health(capture)
         suffix = {
-            "profile": "✓" if capture.player.uid else "",
-            "equipment": f"{len(capture.characters)}" if capture.characters else "",
-            "roster": (
+            "overview": f"{health.score}%",
+            "collect": "",
+            "data": (
                 f"{len(capture.characters)}/{len(capture.chibos)}/{len(capture.souls)}"
                 if (capture.characters or capture.chibos or capture.souls)
                 else ""
             ),
-            "counts": "✓" if any((capture.counts.characters, capture.counts.chibos, capture.counts.souls)) else "",
-            "exploration": f"{len(capture.exploration.regions)}" if capture.exploration.regions else "",
-            "gacha": f"{len(capture.records)}" if capture.records else "",
+            "export": "✓" if capture.player.uid else "",
         }
         for key, label in NAV:
             mark = suffix.get(key)
@@ -398,16 +421,6 @@ class MainWindow(QMainWindow):
         self._previews.append(dialog)
         dialog.show()
 
-    # ---- 上传 ----
-    def upload_payload(self, payload: dict[str, Any], url: str, token: str, callback) -> None:
-        task = UploadTask(payload, url, token)
-
-        def done(result, error):
-            callback(result, error or None)
-
-        task.signals.done.connect(done)
-        self.pool.start(task)
-
     # ---- 对话框 ----
     def show_settings(self) -> None:
         dialog = SettingsDialog(self.settings, self)
@@ -415,33 +428,30 @@ class MainWindow(QMainWindow):
             dialog.save()
             self._apply_ocr_env()
             self._update_engine_label()
+            collect = self.pages.get("collect")
+            if collect is not None:
+                collect.sync_windowed()
             self.toast("设置已保存")
 
-    def show_qr(self) -> None:
-        dialog = QDialog(self)
-        dialog.setWindowTitle(f"小程序「{MINIPROGRAM_NAME}」")
-        dialog.resize(420, 520)
-        layout = QVBoxLayout(dialog)
-        layout.addWidget(QrCard(dialog))
-        tip = QLabel("在另一台设备上用微信扫码；当前电脑无法扫自己屏幕上的码。")
-        tip.setObjectName("Muted")
-        tip.setWordWrap(True)
-        layout.addWidget(tip)
-        close = QPushButton("关闭")
-        close.setProperty("variant", "ghost")
-        close.clicked.connect(dialog.accept)
-        layout.addWidget(close, alignment=Qt.AlignmentFlag.AlignRight)
-        dialog.exec()
-
     def show_auto(self) -> None:
-        if self._auto_dialog is None:
-            dialog = AutoDialog(self)
-            dialog.captured.connect(self._on_auto_captured)
-            dialog.completed.connect(self._on_auto_completed)
-            self._auto_dialog = dialog
-        self._auto_dialog.show()
-        self._auto_dialog.raise_()
-        self._auto_dialog.activateWindow()
+        self.go_page("collect")
+        page = self.pages.get("collect")
+        if page is not None:
+            page.reload()
+
+    def _show_export_tab(self, tab: str) -> None:
+        self.go_page("export")
+        page = self.pages.get("export")
+        if page is not None:
+            page.show_tab(tab)
+
+    def _restore_export(self) -> None:
+        page = self.pages.get("export")
+        if page is None:
+            return
+        page.clear_override()
+        self.go_page("export")
+        page.show_tab("settings")
 
     def _on_auto_captured(self, path: str, screen: str, result: dict[str, Any], boxes: Any, warnings: list[str]) -> None:
         self.state.add_parsed(
@@ -463,16 +473,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(f"自动采集完成：{count} 页")
 
     def show_help(self) -> None:
-        QMessageBox.information(
-            self,
-            "使用说明",
-            "1. 打开游戏，点顶部「自动采集」→「屏幕监听」，之后正常翻页面即可；工具会自动截图识别，不用手动截图。\n"
-            "2. 角色/灵子/奇波列表可用「自动翻阅」，需先停在对应页面；它会用普通鼠标点击逐项采集。\n"
-            "3. 装备页识别不到角色名，请在表格里选择角色并核对 +N。\n"
-            "4. 昵称优先使用识别值；识别不到会默认「星临者」，可在名片页修改。\n"
-            "5. 导出页可复制/保存 JSON，或上传中转拿 12 位取件码，再到小程序导入。\n\n"
-            "隐私：所有截图与 OCR 都在本机完成；只有你主动上传取件码时才会把 JSON 发到你填写的中转地址。",
-        )
+        HelpDialog(self).exec()
 
     def show_about(self) -> None:
         QMessageBox.about(
@@ -481,8 +482,7 @@ class MainWindow(QMainWindow):
             f"<b>{APP_NAME}</b> v{APP_VERSION}<br>"
             "非官方玩家工具，与游戏官方无关。<br><br>"
             "只读屏幕 + 本地 OCR，不注入、不读内存、不连接游戏协议。<br>"
-            "源码以 MIT 许可证开源。<br><br>"
-            f"小程序：{MINIPROGRAM_NAME}",
+            "源码以 MIT 许可证开源。",
         )
 
     def open_capture(self) -> None:
@@ -530,9 +530,10 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(message, 5000)
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        collect = self.pages.get("collect")
+        if collect is not None:
+            collect.shutdown()
         self._save_draft()
-        if self._auto_dialog is not None:
-            self._auto_dialog.shutdown()
         if self._task is not None:
             self._task.cancel()
             self.pool.waitForDone(2000)

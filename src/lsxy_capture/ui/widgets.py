@@ -1,4 +1,4 @@
-"""通用控件：拖放区、缩略图条、OCR 预览、小程序码卡片、统计卡。"""
+"""通用控件：拖放区、缩略图条、OCR 预览、统计卡、状态胶囊。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from typing import Any, Iterable
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QFileDialog,
     QFrame,
     QGraphicsScene,
     QGraphicsView,
@@ -24,7 +23,145 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
-from .settings import MINIPROGRAM_NAME, asset_path
+
+
+class PageHeader(QWidget):
+    """页面标题 + 副标题 + 右侧动作区。"""
+
+    def __init__(self, title: str, subtitle: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        text_box = QVBoxLayout()
+        text_box.setSpacing(2)
+        self.title = QLabel(title)
+        self.title.setObjectName("PageTitle")
+        self.subtitle = QLabel(subtitle)
+        self.subtitle.setObjectName("PageHint")
+        self.subtitle.setWordWrap(True)
+        text_box.addWidget(self.title)
+        if subtitle:
+            text_box.addWidget(self.subtitle)
+        layout.addLayout(text_box, 1)
+        self.actions = QHBoxLayout()
+        self.actions.setSpacing(8)
+        layout.addLayout(self.actions)
+
+    def add_action(self, widget: QWidget) -> None:
+        self.actions.addWidget(widget)
+
+
+class StatusPill(QLabel):
+    """完整度/状态胶囊：ok / warn / missing / info。"""
+
+    def __init__(self, text: str = "", status: str = "info", parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("StatusPill")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.set_status(text, status)
+
+    def set_status(self, text: str, status: str) -> None:
+        self.setText(text)
+        self.setProperty("variant", f"pill-{status}")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+class DomainCard(QFrame):
+    """概览/我的数据用：标题 + 数值 + 说明 + 状态胶囊。"""
+
+    clicked = Signal()
+
+    def __init__(
+        self,
+        title: str,
+        value: str = "—",
+        hint: str = "",
+        status: str = "info",
+        pill: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setObjectName("DomainCard")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(6)
+        head = QHBoxLayout()
+        self.title = QLabel(title)
+        self.title.setObjectName("DomainTitle")
+        self.pill = StatusPill(pill or "—", status)
+        head.addWidget(self.title, 1)
+        head.addWidget(self.pill)
+        layout.addLayout(head)
+        self.value = QLabel(value)
+        self.value.setObjectName("StatValue")
+        layout.addWidget(self.value)
+        self.hint = QLabel(hint)
+        self.hint.setObjectName("Muted")
+        self.hint.setWordWrap(True)
+        layout.addWidget(self.hint)
+
+    def set_data(self, value: str, hint: str, status: str, pill: str) -> None:
+        self.value.setText(value)
+        self.hint.setText(hint)
+        self.pill.set_status(pill, status)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
+
+
+class EmptyState(QFrame):
+    """空状态：标题 + 说明 + 可选按钮。"""
+
+    def __init__(self, title: str, hint: str, button: QPushButton | None = None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("EmptyCard")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(6)
+        self.title = QLabel(title)
+        self.title.setObjectName("EmptyTitle")
+        self.hint = QLabel(hint)
+        self.hint.setObjectName("Muted")
+        self.hint.setWordWrap(True)
+        layout.addWidget(self.title)
+        layout.addWidget(self.hint)
+        if button is not None:
+            layout.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+
+
+class IssueRow(QFrame):
+    """待办行：严重度点 + 标题/说明 + 去处理。"""
+
+    action = Signal()
+
+    def __init__(self, title: str, detail: str, severity: str = "warn", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("IssueRow")
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(10)
+        self.dot = QLabel("●")
+        self.dot.setObjectName("IssueDot")
+        self.dot.setProperty("variant", severity)
+        layout.addWidget(self.dot, alignment=Qt.AlignmentFlag.AlignTop)
+        import html
+
+        self.title = QLabel(f"<b>{html.escape(title)}</b><br><span style='color:{theme.MUTED}'>{html.escape(detail)}</span>")
+        self.title.setObjectName("IssueTitle")
+        self.title.setTextFormat(Qt.TextFormat.RichText)
+        self.title.setWordWrap(True)
+        self.title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        layout.addWidget(self.title, 1)
+        self.button = QPushButton("去处理")
+        self.button.setProperty("variant", "ghost")
+        self.button.clicked.connect(self.action.emit)
+        layout.addWidget(self.button, alignment=Qt.AlignmentFlag.AlignTop)
 
 
 class StatCard(QFrame):
@@ -201,55 +338,3 @@ class PreviewDialog(QWidget):
         super().resizeEvent(event)
         if self.scene.itemsBoundingRect().width() > 0:
             self.view.fitInView(self.scene.itemsBoundingRect(), Qt.AspectRatioMode.KeepAspectRatio)
-
-
-class QrCard(QFrame):
-    """小程序码卡片；官方图缺失时显示占位说明。"""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("Card")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        title = QLabel(f"扫码打开「{MINIPROGRAM_NAME}」")
-        title.setStyleSheet("font-size:15px; font-weight:700;")
-        layout.addWidget(title)
-        self.image = QLabel()
-        self.image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.image.setMinimumSize(220, 220)
-        self.image.setMaximumHeight(260)
-        layout.addWidget(self.image)
-        self.tip = QLabel()
-        self.tip.setObjectName("Muted")
-        self.tip.setWordWrap(True)
-        layout.addWidget(self.tip)
-        buttons = QHBoxLayout()
-        self.open_btn = QPushButton("选择小程序码图片")
-        self.open_btn.setProperty("variant", "ghost")
-        self.open_btn.clicked.connect(self._choose)
-        buttons.addWidget(self.open_btn)
-        layout.addLayout(buttons)
-        self._code_path = asset_path("miniprogram-code.png")
-        self._load()
-
-    def _load(self) -> None:
-        if self._code_path.is_file():
-            pixmap = QPixmap(str(self._code_path))
-            if not pixmap.isNull():
-                self.image.setPixmap(
-                    pixmap.scaled(240, 240, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-                )
-                self.tip.setText(f"微信扫一扫，直达「{MINIPROGRAM_NAME}」数据导入页。")
-                return
-        self.image.setText("未放入官方小程序码\n（assets/miniprogram-code.png）")
-        self.image.setStyleSheet(f"color:{theme.MUTED}; border:1px dashed {theme.BORDER}; border-radius:8px;")
-        self.tip.setText(
-            f"请在微信公众平台下载官方「小程序码」后放到 assets/miniprogram-code.png；"
-            f"暂时可让用户微信搜索「{MINIPROGRAM_NAME}」。"
-        )
-
-    def _choose(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "选择小程序码图片", "", "图片 (*.png *.jpg *.jpeg)")
-        if path:
-            self._code_path = Path(path)
-            self._load()

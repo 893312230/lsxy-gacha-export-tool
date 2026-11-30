@@ -25,7 +25,7 @@ REGIONS: dict[str, tuple[float, float, float, float]] = {
 }
 
 # 只做裁剪、不再整图识别的界面。
-CROP_ONLY = {"gacha", "character", "souls", "chibos"}
+CROP_ONLY = {"gacha", "character", "equipment", "souls", "chibos"}
 
 # 主裁剪区之外再补一刀的小区域：等级数字很小，主区域 2× 容易漏。
 EXTRA_CROPS: dict[str, tuple[tuple[tuple[float, float, float, float], float], ...]] = {
@@ -33,6 +33,8 @@ EXTRA_CROPS: dict[str, tuple[tuple[tuple[float, float, float, float], float], ..
         ((0.70, 0.20, 0.95, 0.36), 5.0),
         ((0.70, 0.30, 0.82, 0.40), 5.0),
     ),
+    # 武器/防具槽的 +N 字号很小，主区域 2× 容易漏；窄裁到前两个槽并 5× 识别。
+    "equipment": (((0.69, 0.60, 0.81, 0.69), 5.0),),
 }
 
 # 裁剪后的目标倍率；输出长边上限，避免超大图拖慢 rec。
